@@ -1,0 +1,129 @@
+#pragma once
+
+#include "PlaylistModel.h"
+
+#include <QList>
+#include <QObject>
+#include <QString>
+#include <QStringList>
+#include <QUrl>
+#include <QtQml/qqmlregistration.h>
+#include <mpv/client.h>
+
+class PlayerEngine : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Provided by application entry point")
+
+    Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
+    Q_PROPERTY(bool hasMedia READ hasMedia NOTIFY hasMediaChanged)
+    Q_PROPERTY(bool hasVideo READ hasVideo NOTIFY mediaModeChanged)
+    Q_PROPERTY(bool hasAlbumArt READ hasAlbumArt NOTIFY mediaModeChanged)
+    Q_PROPERTY(bool isAudioOnly READ isAudioOnly NOTIFY mediaModeChanged)
+    Q_PROPERTY(double position READ position NOTIFY positionChanged)
+    Q_PROPERTY(double duration READ duration NOTIFY durationChanged)
+    Q_PROPERTY(double volume READ volume NOTIFY volumeChanged)
+    Q_PROPERTY(bool muted READ muted NOTIFY mutedChanged)
+    Q_PROPERTY(QString mediaTitle READ mediaTitle NOTIFY metadataChanged)
+    Q_PROPERTY(QString artist READ artist NOTIFY metadataChanged)
+    Q_PROPERTY(QString album READ album NOTIFY metadataChanged)
+    Q_PROPERTY(int playlistPos READ playlistPos NOTIFY playlistPosChanged)
+    Q_PROPERTY(int audioTrackCount READ audioTrackCount NOTIFY tracksChanged)
+    Q_PROPERTY(int subtitleTrackCount READ subtitleTrackCount NOTIFY tracksChanged)
+    Q_PROPERTY(PlaylistModel *playlistModel READ playlistModel CONSTANT)
+
+public:
+    explicit PlayerEngine(QObject *parent = nullptr);
+    ~PlayerEngine() override;
+
+    PlayerEngine(const PlayerEngine &) = delete;
+    PlayerEngine &operator=(const PlayerEngine &) = delete;
+
+    mpv_handle *mpvHandle() const { return mpv_; }
+    void markRenderReady();
+
+    bool paused() const { return paused_; }
+    bool hasMedia() const { return hasMedia_; }
+    bool hasVideo() const { return hasVideo_; }
+    bool hasAlbumArt() const { return hasAlbumArt_; }
+    bool isAudioOnly() const { return hasMedia_ && !hasVideo_; }
+    double position() const { return position_; }
+    double duration() const { return duration_; }
+    double volume() const { return volume_; }
+    bool muted() const { return muted_; }
+    QString mediaTitle() const { return mediaTitle_; }
+    QString artist() const { return artist_; }
+    QString album() const { return album_; }
+    int playlistPos() const { return playlistPos_; }
+    int audioTrackCount() const { return audioTrackCount_; }
+    int subtitleTrackCount() const { return subtitleTrackCount_; }
+    PlaylistModel *playlistModel() { return &playlistModel_; }
+
+    Q_INVOKABLE void openUrls(const QList<QUrl> &urls);
+    Q_INVOKABLE void appendUrls(const QList<QUrl> &urls);
+    Q_INVOKABLE void openLocalPaths(const QStringList &paths);
+    Q_INVOKABLE void playIndex(int index);
+    Q_INVOKABLE void removeIndex(int index);
+    Q_INVOKABLE void clearPlaylist();
+    Q_INVOKABLE void togglePlayPause();
+    Q_INVOKABLE void stop();
+    Q_INVOKABLE void next();
+    Q_INVOKABLE void previous();
+    Q_INVOKABLE void seekAbsolute(double seconds);
+    Q_INVOKABLE void seekRelative(double seconds);
+    Q_INVOKABLE void setVolume(double vol, bool showOsd = true);
+    Q_INVOKABLE void adjustVolume(double delta);
+    Q_INVOKABLE void toggleMute();
+    Q_INVOKABLE void cycleAudioTrack();
+    Q_INVOKABLE void cycleSubtitleTrack();
+    Q_INVOKABLE QString formatTime(double seconds) const;
+
+signals:
+    void pausedChanged();
+    void hasMediaChanged();
+    void mediaModeChanged();
+    void positionChanged();
+    void durationChanged();
+    void volumeChanged();
+    void mutedChanged();
+    void metadataChanged();
+    void playlistPosChanged();
+    void tracksChanged();
+    void osdRequested(const QString &text, double barValue, bool showBar);
+
+private slots:
+    void onMpvEvents();
+
+private:
+    static void wakeupCallback(void *ctx);
+    void handleEvent(mpv_event *event);
+    void handlePropertyChange(mpv_event_property *prop);
+    void parseTrackList(const mpv_node *node);
+    void parsePlaylist(const mpv_node *node);
+    void parseMetadata(const mpv_node *node);
+    void loadPaths(const QStringList &paths, bool replaceExisting);
+    void commandAsync(const QStringList &args);
+
+    mpv_handle *mpv_ = nullptr;
+    PlaylistModel playlistModel_;
+    bool renderReady_ = false;
+    QStringList pendingPaths_;
+    bool pendingReplace_ = true;
+
+    bool paused_ = true;
+    bool hasMedia_ = false;
+    bool hasVideo_ = false;
+    bool hasAlbumArt_ = false;
+    bool eofReached_ = false;
+    double position_ = 0.0;
+    double duration_ = 0.0;
+    double volume_ = 100.0;
+    bool muted_ = false;
+    QString mediaTitle_;
+    QString fallbackFilename_;
+    QString artist_;
+    QString album_;
+    int playlistPos_ = -1;
+    int audioTrackCount_ = 0;
+    int subtitleTrackCount_ = 0;
+};

@@ -1,0 +1,60 @@
+# Lekteur
+
+Fast, stable, cross-platform (macOS, Linux, Windows) playback-only media player built with **C++20**, **Qt 6 (Qt Quick / QML)**, and **`libmpv`** (FFmpeg under the hood).
+
+## Architecture
+
+- **`src/PlayerEngine.{h,cpp}`** — Owns the `mpv_handle`, observes playback/media/track/playlist properties asynchronously, and exposes Qt properties & commands to QML.
+- **`src/VideoSurface.{h,cpp}`** — Isolated graphics-API boundary (~175 lines) rendering `libmpv` frames into Qt Quick via `QQuickFramebufferObject` + OpenGL Render API. Designed to be swapped to `QQuickRhiItem` (Vulkan/Metal/D3D11) when `libmpv`'s non-GL render API lands for native HDR without touching the rest of the app.
+- **`src/PlaylistModel.{h,cpp}`** — Virtualized `QAbstractListModel` synced with `libmpv`'s native playlist.
+- **`qml/`** — Declarative UI with three adaptive modes:
+  - **Windowed Video:** Video viewport + translucent OSD (volume/seek/status) + docked VLC-style control bar + collapsible playlist sidebar.
+  - **Fullscreen Video:** Edge-to-edge video + auto-hiding dark translucent bottom control bar + translucent OSD + slide-over playlist drawer.
+  - **Audio Mode:** Auto-detected for audio-only tracks (displays embedded cover art when present; near-zero GPU usage otherwise).
+
+## Building
+
+### macOS (Homebrew)
+```bash
+brew install cmake ninja pkgconf qtbase qtdeclarative qtshadertools qtsvg mpv
+cmake -B build -G Ninja
+cmake --build build
+./build/lekteur.app/Contents/MacOS/lekteur [file1 file2 ...]
+```
+
+### Linux (Debian / Ubuntu)
+```bash
+sudo apt install cmake ninja-build pkg-config qt6-base-dev qt6-declarative-dev qml6-module-qtquick-controls qml6-module-qtquick-dialogs libmpv-dev
+cmake -B build -G Ninja
+cmake --build build
+./build/lekteur [file1 file2 ...]
+```
+
+### Windows (vcpkg + Qt 6)
+```powershell
+vcpkg install mpv
+cmake -B build -G Ninja -DCMAKE_PREFIX_PATH="C:/Qt/6.x/msvc2022_64" -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+cmake --build build
+.\build\lekteur.exe
+```
+
+## Shortcuts
+
+| Key | Action |
+|---|---|
+| `Space` | Play / Pause |
+| `F` / Double-click | Toggle Fullscreen (`Esc` exits) |
+| `Left` / `Right` | Seek -5s / +5s (`Shift` for ±30s) |
+| `Up` / `Down` / Scroll | Volume ±5% (shows translucent OSD) |
+| `M` | Mute / Unmute |
+| `L` | Toggle Playlist sidebar |
+| `N` / `P` | Next / Previous track |
+| `O` / `Cmd+O` | Open files (or drag & drop; hold `Shift` to append) |
+
+## Versioning
+
+Lekteur uses Calendar Versioning (`YYYY.M.MICRO`, no leading zero on the month), with optional pre-release suffixes (e.g. `2026.12.0-alpha`, `2026.12.1`, `2027.1.0`). See [docs/versioning.md](docs/versioning.md) for the full policy and cross-platform packaging rules.
+
+## License
+
+Licensed under the [GNU General Public License v3.0](LICENSE) (`GPL-3.0-or-later`), compatible with Qt 6, `libmpv`, and FFmpeg.
