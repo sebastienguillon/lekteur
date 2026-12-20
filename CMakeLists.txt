@@ -84,6 +84,8 @@ qt_add_qml_module(lekteur
     SOURCES
         src/AppSettings.h
         src/AppSettings.cpp
+        src/MediaScanner.h
+        src/MediaScanner.cpp
         src/PlayerEngine.h
         src/PlayerEngine.cpp
         src/PlaylistModel.h

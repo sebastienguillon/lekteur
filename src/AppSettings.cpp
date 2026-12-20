@@ -26,7 +26,9 @@ AppSettings::AppSettings(QObject *parent)
     volume_ = std::clamp(settings_.value(QStringLiteral("playback/volume"), 100.0).toDouble(), 0.0, 130.0);
     muted_ = settings_.value(QStringLiteral("playback/muted"), false).toBool();
     loopMode_ = std::clamp(settings_.value(QStringLiteral("playback/loopMode"), 0).toInt(), 0, 2);
+    replayGainMode_ = std::clamp(settings_.value(QStringLiteral("playback/replayGainMode"), 0).toInt(), 0, 2);
     playlistOpen_ = settings_.value(QStringLiteral("ui/playlistOpen"), false).toBool();
+    playlistDetached_ = settings_.value(QStringLiteral("ui/playlistDetached"), false).toBool();
     resumeEnabled_ = settings_.value(QStringLiteral("playback/resumeEnabled"), true).toBool();
 
     windowWidth_ = std::clamp(settings_.value(QStringLiteral("window/width"), 1120).toInt(), 640, 7680);
@@ -85,6 +87,16 @@ void AppSettings::setLoopMode(int mode) {
     emit loopModeChanged();
 }
 
+void AppSettings::setReplayGainMode(int mode) {
+    const int clamped = std::clamp(mode, 0, 2);
+    if (replayGainMode_ == clamped) {
+        return;
+    }
+    replayGainMode_ = clamped;
+    settings_.setValue(QStringLiteral("playback/replayGainMode"), replayGainMode_);
+    emit replayGainModeChanged();
+}
+
 void AppSettings::setPlaylistOpen(bool open) {
     if (playlistOpen_ == open) {
         return;
@@ -92,6 +104,15 @@ void AppSettings::setPlaylistOpen(bool open) {
     playlistOpen_ = open;
     settings_.setValue(QStringLiteral("ui/playlistOpen"), playlistOpen_);
     emit playlistOpenChanged();
+}
+
+void AppSettings::setPlaylistDetached(bool detached) {
+    if (playlistDetached_ == detached) {
+        return;
+    }
+    playlistDetached_ = detached;
+    settings_.setValue(QStringLiteral("ui/playlistDetached"), playlistDetached_);
+    emit playlistDetachedChanged();
 }
 
 void AppSettings::setResumeEnabled(bool enabled) {

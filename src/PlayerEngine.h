@@ -30,8 +30,12 @@ class PlayerEngine : public QObject {
     Q_PROPERTY(bool muted READ muted NOTIFY mutedChanged)
     Q_PROPERTY(double speed READ speed NOTIFY speedChanged)
     Q_PROPERTY(int loopMode READ loopMode NOTIFY loopModeChanged)
+    Q_PROPERTY(int replayGainMode READ replayGainMode NOTIFY replayGainModeChanged)
     Q_PROPERTY(bool shuffleEnabled READ shuffleEnabled NOTIFY shuffleChanged)
     Q_PROPERTY(bool sleepInhibited READ sleepInhibited NOTIFY sleepInhibitedChanged)
+    Q_PROPERTY(QString formatBadge READ formatBadge NOTIFY formatInfoChanged)
+    Q_PROPERTY(QString audioFormatBadge READ audioFormatBadge NOTIFY formatInfoChanged)
+    Q_PROPERTY(QString videoFormatBadge READ videoFormatBadge NOTIFY formatInfoChanged)
     Q_PROPERTY(QString mediaTitle READ mediaTitle NOTIFY metadataChanged)
     Q_PROPERTY(QString artist READ artist NOTIFY metadataChanged)
     Q_PROPERTY(QString album READ album NOTIFY metadataChanged)
@@ -54,6 +58,13 @@ public:
     };
     Q_ENUM(LoopMode)
 
+    enum ReplayGainMode {
+        ReplayGainOff = 0,
+        ReplayGainTrack = 1,
+        ReplayGainAlbum = 2,
+    };
+    Q_ENUM(ReplayGainMode)
+
     explicit PlayerEngine(AppSettings *settings = nullptr, QObject *parent = nullptr);
     ~PlayerEngine() override;
 
@@ -74,8 +85,12 @@ public:
     bool muted() const { return muted_; }
     double speed() const { return speed_; }
     int loopMode() const { return loopMode_; }
+    int replayGainMode() const { return replayGainMode_; }
     bool shuffleEnabled() const { return shuffleEnabled_; }
     bool sleepInhibited() const { return sleepInhibitor_.isInhibited(); }
+    QString formatBadge() const { return formatBadge_; }
+    QString audioFormatBadge() const { return audioFormatBadge_; }
+    QString videoFormatBadge() const { return videoFormatBadge_; }
     QString mediaTitle() const { return mediaTitle_; }
     QString artist() const { return artist_; }
     QString album() const { return album_; }
@@ -97,8 +112,10 @@ public:
     Q_INVOKABLE bool isSubtitleUrl(const QUrl &url) const;
 
     Q_INVOKABLE void playIndex(int index);
+    Q_INVOKABLE void moveIndex(int from, int to);
     Q_INVOKABLE void removeIndex(int index);
     Q_INVOKABLE void clearPlaylist();
+    Q_INVOKABLE bool savePlaylistToUrl(const QUrl &url);
     Q_INVOKABLE void togglePlayPause();
     Q_INVOKABLE void stop();
     Q_INVOKABLE void next();
@@ -116,7 +133,10 @@ public:
 
     Q_INVOKABLE void setLoopMode(int mode, bool showOsd = true);
     Q_INVOKABLE void cycleLoopMode();
+    Q_INVOKABLE void setReplayGainMode(int mode, bool showOsd = true);
+    Q_INVOKABLE void cycleReplayGainMode();
     Q_INVOKABLE void toggleShuffle();
+    Q_INVOKABLE void showMediaInfo();
 
     Q_INVOKABLE void selectAudioTrack(int id);
     Q_INVOKABLE void selectSubtitleTrack(int id);
@@ -140,8 +160,10 @@ signals:
     void mutedChanged();
     void speedChanged();
     void loopModeChanged();
+    void replayGainModeChanged();
     void shuffleChanged();
     void sleepInhibitedChanged();
+    void formatInfoChanged();
     void metadataChanged();
     void playlistPosChanged();
     void tracksChanged();
@@ -160,12 +182,16 @@ private:
     void parseChapterList(const mpv_node *node);
     void parsePlaylist(const mpv_node *node);
     void parseMetadata(const mpv_node *node);
+    void parseVideoParams(const mpv_node *node);
+    void parseAudioParams(const mpv_node *node);
+    void rebuildFormatBadges();
     void loadPaths(const QStringList &paths, bool replaceExisting);
     void commandAsync(const QStringList &args);
     void updateSleepInhibition();
     void persistCurrentPosition(bool flushToDisk);
     void applyResumeForLoadedFile();
     void applyLoopModeToMpv();
+    void applyReplayGainToMpv();
 
     QPointer<AppSettings> settings_;
     mpv_handle *mpv_ = nullptr;
@@ -187,7 +213,24 @@ private:
     bool muted_ = false;
     double speed_ = 1.0;
     int loopMode_ = LoopOff;
+    int replayGainMode_ = ReplayGainOff;
     bool shuffleEnabled_ = false;
+
+    QString videoCodec_;
+    QString hwdecCurrent_;
+    int videoWidth_ = 0;
+    int videoHeight_ = 0;
+    double containerFps_ = 0.0;
+    bool isHdr_ = false;
+    QString audioCodec_;
+    int audioSampleRate_ = 0;
+    int audioChannelCount_ = 0;
+    QString audioChannels_;
+    QString audioSampleFormat_;
+    double audioBitrate_ = 0.0;
+    QString videoFormatBadge_;
+    QString audioFormatBadge_;
+    QString formatBadge_;
 
     QString currentPath_;
     QString mediaTitle_;

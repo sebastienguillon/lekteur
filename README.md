@@ -6,13 +6,14 @@ Fast, stable, cross-platform (macOS, Linux, Windows) playback-only media player 
 
 - **`src/PlayerEngine.{h,cpp}`** — Owns the `mpv_handle`, observes playback/media/track/chapter/playlist properties asynchronously, manages per-file resume & display sleep inhibition, and exposes Qt properties & commands to QML.
 - **`src/VideoSurface.{h,cpp}`** — Isolated graphics-API boundary (~175 lines) rendering `libmpv` frames into Qt Quick via `QQuickFramebufferObject` + OpenGL Render API. Designed to be swapped to `QQuickRhiItem` (Vulkan/Metal/D3D11) when `libmpv`'s non-GL render API lands for native HDR without touching the rest of the app.
-- **`src/PlaylistModel.{h,cpp}`** — Virtualized `QAbstractListModel` synced with `libmpv`'s native playlist.
+- **`src/PlaylistModel.{h,cpp}`** — Virtualized `QAbstractListModel` with real-time search/filtering synced with `libmpv`'s native playlist.
+- **`src/MediaScanner.{h,cpp}`** — Recursive natural-sorted folder scanning plus `.m3u`/`.m3u8` playlist loading and atomic saving.
 - **`src/AppSettings.{h,cpp}`** — Persists volume, mute, loop mode, window geometry (with off-screen clamping), and LRU per-file resume positions via atomic writes.
 - **`src/SleepInhibitor.{h,cpp}`** — Prevents display sleep during active video playback (macOS IOKit, Windows `SetThreadExecutionState`, Linux D-Bus `ScreenSaver`), releasing automatically on pause, stop, or audio-only playback.
 - **`qml/`** — Declarative UI with three adaptive modes:
-  - **Windowed Video:** Video viewport + translucent OSD (volume/seek/status) + docked VLC-style control bar (with chapter ticks, hover timestamp/chapter preview, track/subtitle/speed popups) + collapsible playlist sidebar.
+  - **Windowed Video:** Video viewport + translucent OSD (volume/seek/status/media info) + docked VLC-style control bar (with chapter ticks, hover timestamp/chapter preview, track/subtitle/speed popups, codec/hwdec badge) + collapsible/detachable playlist.
   - **Fullscreen Video:** Edge-to-edge video + auto-hiding dark translucent bottom control bar + translucent OSD + slide-over playlist drawer.
-  - **Audio Mode:** Auto-detected for audio-only tracks (displays embedded cover art when present; near-zero GPU usage otherwise).
+  - **Audio Mode:** Auto-detected for audio-only tracks with embedded cover art, format/sample-rate badge, ReplayGain toggle, and a compact mini-player mode.
 
 ## Building
 
@@ -49,14 +50,17 @@ cmake --build build
 | `Left` / `Right` | Seek -5s / +5s (`Shift` for ±30s) |
 | `Up` / `Down` / Scroll | Volume ±5% (shows translucent OSD) |
 | `M` | Mute / Unmute |
+| `Shift+M` | Toggle compact Audio Mini-Player |
+| `G` | Cycle ReplayGain (Off / Track / Album) |
+| `I` | Show Media Info OSD (codec, resolution, hwdec, audio format) |
 | `[` / `]` / `Backspace` | Slower / Faster / Reset playback speed |
 | `R` | Cycle loop mode (Off / Track / Playlist) |
 | `S` | Toggle shuffle |
 | `A` / `V` | Cycle audio / subtitle tracks |
 | `PgUp` / `PgDown` | Previous / Next chapter |
-| `L` | Toggle Playlist sidebar |
+| `L` | Toggle Playlist (docked sidebar or pop-out window) |
 | `N` / `P` | Next / Previous track |
-| `O` / `Cmd+O` | Open files (or drag & drop; drop `.srt`/`.ass` to load subtitles, hold `Shift` to append) |
+| `O` / `Cmd+O` | Open files or playlists (`Shift+O` to open a folder) |
 
 ## Versioning
 

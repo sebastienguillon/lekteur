@@ -11,8 +11,8 @@ ApplicationWindow {
 
     width: appSettings.windowWidth
     height: appSettings.windowHeight
-    minimumWidth: 640
-    minimumHeight: 420
+    minimumWidth: miniMode ? 430 : 640
+    minimumHeight: miniMode ? 168 : 420
     visible: true
     color: "#0D0F12"
     title: player.mediaTitle !== "" ? (player.mediaTitle + " — Lekteur") : "Lekteur"
@@ -20,15 +20,22 @@ ApplicationWindow {
     readonly property bool isFullscreen: visibility === Window.FullScreen
     readonly property bool fullscreenOverlayActive: isFullscreen && !player.isAudioOnly
     property bool playlistOpen: appSettings.playlistOpen
+    property bool playlistDetached: appSettings.playlistDetached
+    property bool miniMode: false
+    property int preMiniWidth: appSettings.windowWidth
+    property int preMiniHeight: appSettings.windowHeight
+    property bool preMiniPlaylistDocked: false
     property bool fsPointerActive: true
     property bool addToPlaylistDialog: false
     property bool geometryReady: false
 
+    readonly property bool dockedPlaylistVisible: playlistOpen && !playlistDetached && !miniMode
+    readonly property bool shortcutsEnabled: !(activeFocusItem instanceof TextInput)
     readonly property bool controlsShown: !fullscreenOverlayActive
         || fsPointerActive
         || controlBar.hovered
         || controlBar.anyMenuOpen
-        || playlistOpen
+        || dockedPlaylistVisible
         || player.paused
         || !player.hasMedia
 
@@ -41,8 +48,18 @@ ApplicationWindow {
     }
 
     onPlaylistOpenChanged: {
-        if (geometryReady) {
+        if (geometryReady && !miniMode) {
             appSettings.playlistOpen = playlistOpen
+        }
+        // In mini-player mode, opening the playlist pops it out so the mini-player stays compact.
+        if (miniMode && playlistOpen && !playlistDetached) {
+            playlistDetached = true
+        }
+    }
+
+    onPlaylistDetachedChanged: {
+        if (geometryReady) {
+            appSettings.playlistDetached = playlistDetached
         }
     }
 
@@ -51,13 +68,14 @@ ApplicationWindow {
     onWidthChanged: scheduleGeometrySave()
     onHeightChanged: scheduleGeometrySave()
     onClosing: {
-        if (!isFullscreen && visibility === Window.Windowed) {
+        detachedPlaylistWindow.close()
+        if (!isFullscreen && !miniMode && visibility === Window.Windowed) {
             appSettings.saveWindowGeometry(x, y, width, height)
         }
     }
 
     function scheduleGeometrySave() {
-        if (geometryReady && !isFullscreen && visibility === Window.Windowed) {
+        if (geometryReady && !isFullscreen && !miniMode && visibility === Window.Windowed) {
             geometrySaveTimer.restart()
         }
     }
@@ -66,10 +84,44 @@ ApplicationWindow {
         id: geometrySaveTimer
         interval: 400
         onTriggered: {
-            if (!root.isFullscreen && root.visibility === Window.Windowed) {
+            if (!root.isFullscreen && !root.miniMode && root.visibility === Window.Windowed) {
                 root.appSettings.saveWindowGeometry(root.x, root.y, root.width, root.height)
             }
         }
+    }
+
+    function setMiniMode(enabled) {
+        if (enabled && !player.isAudioOnly) {
+            return
+        }
+        if (miniMode === enabled) {
+            return
+        }
+        if (enabled) {
+            if (isFullscreen) {
+                showNormal()
+            }
+            preMiniWidth = Math.max(640, width)
+            preMiniHeight = Math.max(420, height)
+            preMiniPlaylistDocked = playlistOpen && !playlistDetached
+            if (preMiniPlaylistDocked) {
+                playlistOpen = false
+            }
+            miniMode = true
+            width = 480
+            height = 172
+        } else {
+            miniMode = false
+            width = Math.max(640, preMiniWidth)
+            height = Math.max(420, preMiniHeight)
+            if (preMiniPlaylistDocked && !playlistDetached) {
+                playlistOpen = true
+            }
+        }
+    }
+
+    function toggleMiniMode() {
+        setMiniMode(!miniMode)
     }
 
     function toggleFullscreen() {
@@ -127,9 +179,12 @@ ApplicationWindow {
                 if (root.isFullscreen) {
                     root.showNormal()
                 }
-                if (root.player.playlistModel.count > 1) {
+                if (!root.miniMode && root.player.playlistModel.totalCount > 1) {
                     root.playlistOpen = true
                 }
+            } else if (root.miniMode) {
+                // Automatically expand back to full window when a video starts playing.
+                root.setMiniMode(false)
             }
         }
     }
@@ -141,22 +196,23 @@ ApplicationWindow {
             if (root.fullscreenOverlayActive
                 && !controlBar.hovered
                 && !controlBar.anyMenuOpen
-                && !root.playlistOpen
+                && !root.dockedPlaylistVisible
                 && !root.player.paused) {
                 root.fsPointerActive = false
             }
         }
     }
 
-    // Native multi-file picker for media
+    // Native multi-file picker for media & playlists
     FileDialog {
         id: fileDialog
         title: root.addToPlaylistDialog ? "Add Media to Playlist" : "Open Media Files"
         fileMode: FileDialog.OpenFiles
         nameFilters: [
-            "Media files (*.mp4 *.mkv *.mov *.webm *.avi *.m4v *.ts *.flac *.mp3 *.m4a *.opus *.ogg *.wav *.aac *.aiff *.m3u *.m3u8)",
+            "Media & Playlists (*.mp4 *.mkv *.mov *.webm *.avi *.m4v *.ts *.flac *.mp3 *.m4a *.opus *.ogg *.wav *.aac *.aiff *.m3u *.m3u8)",
             "Video files (*.mp4 *.mkv *.mov *.webm *.avi *.m4v *.ts)",
             "Audio files (*.flac *.mp3 *.m4a *.opus *.ogg *.wav *.aac *.aiff)",
+            "Playlists (*.m3u *.m3u8)",
             "All files (*)"
         ]
         onAccepted: {
@@ -166,6 +222,26 @@ ApplicationWindow {
                 root.player.openUrls(selectedFiles)
             }
         }
+    }
+
+    // Native folder picker (recursively scans supported media)
+    FolderDialog {
+        id: folderDialog
+        title: "Open Media Folder"
+        onAccepted: root.player.openUrls([selectedFolder])
+    }
+
+    // Native save dialog for M3U8 playlists
+    FileDialog {
+        id: savePlaylistDialog
+        title: "Save Playlist"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "m3u8"
+        nameFilters: [
+            "M3U8 Playlist (*.m3u8)",
+            "M3U Playlist (*.m3u)"
+        ]
+        onAccepted: root.player.savePlaylistToUrl(selectedFile)
     }
 
     // Native file picker for external subtitles
@@ -180,21 +256,71 @@ ApplicationWindow {
         onAccepted: root.player.addSubtitleUrls(selectedFiles)
     }
 
+    // Optional detached pop-out playlist window
+    Window {
+        id: detachedPlaylistWindow
+        width: 340
+        height: 520
+        minimumWidth: 260
+        minimumHeight: 320
+        visible: root.playlistOpen && root.playlistDetached
+        color: "#12151B"
+        title: "Playlist — Lekteur"
+
+        onClosing: function(close) {
+            close.accepted = true
+            if (root.visible) {
+                root.playlistOpen = false
+            }
+        }
+
+        PlaylistPanel {
+            anchors.fill: parent
+            player: root.player
+            detached: true
+            translucent: false
+
+            onAddFilesRequested: {
+                root.addToPlaylistDialog = true
+                fileDialog.open()
+            }
+            onSavePlaylistRequested: savePlaylistDialog.open()
+            onToggleDetachRequested: {
+                root.playlistDetached = false
+                if (root.miniMode) {
+                    root.setMiniMode(false)
+                }
+            }
+            onCloseRequested: root.playlistOpen = false
+        }
+
+        DropArea {
+            anchors.fill: parent
+            onDropped: function(drop) {
+                if (drop.hasUrls && drop.urls.length > 0) {
+                    root.player.appendUrls(drop.urls)
+                }
+            }
+        }
+    }
+
     // Main viewport stage (video, audio view, or welcome state)
     Item {
         id: stage
         anchors.top: parent.top
         anchors.left: parent.left
-        anchors.right: (!root.fullscreenOverlayActive && root.playlistOpen) ? playlistPanel.left : parent.right
+        anchors.right: (!root.fullscreenOverlayActive && root.dockedPlaylistVisible) ? playlistPanel.left : parent.right
         anchors.bottom: root.fullscreenOverlayActive ? parent.bottom : controlBar.top
         clip: true
 
-        // Adaptive Audio Player View
+        // Adaptive Audio Player View (Full + Compact Mini-Player)
         AudioView {
             id: audioView
             anchors.fill: parent
             player: root.player
+            miniMode: root.miniMode
             visible: root.player.isAudioOnly
+            onToggleMiniModeRequested: root.toggleMiniMode()
         }
 
         // Single libmpv VideoSurface (isolated OpenGL Render API boundary).
@@ -225,15 +351,27 @@ ApplicationWindow {
                     }
                 },
                 State {
-                    name: "albumArtMode"
-                    when: root.player.isAudioOnly && root.player.hasAlbumArt
-                    ParentChange { target: videoSurface; parent: audioView.artContainer }
+                    name: "albumArtFull"
+                    when: root.player.isAudioOnly && root.player.hasAlbumArt && !root.miniMode
+                    ParentChange { target: videoSurface; parent: audioView.fullArtContainer }
                     AnchorChanges {
                         target: videoSurface
-                        anchors.top: audioView.artContainer.top
-                        anchors.bottom: audioView.artContainer.bottom
-                        anchors.left: audioView.artContainer.left
-                        anchors.right: audioView.artContainer.right
+                        anchors.top: audioView.fullArtContainer.top
+                        anchors.bottom: audioView.fullArtContainer.bottom
+                        anchors.left: audioView.fullArtContainer.left
+                        anchors.right: audioView.fullArtContainer.right
+                    }
+                },
+                State {
+                    name: "albumArtMini"
+                    when: root.player.isAudioOnly && root.player.hasAlbumArt && root.miniMode
+                    ParentChange { target: videoSurface; parent: audioView.miniArtContainer }
+                    AnchorChanges {
+                        target: videoSurface
+                        anchors.top: audioView.miniArtContainer.top
+                        anchors.bottom: audioView.miniArtContainer.bottom
+                        anchors.left: audioView.miniArtContainer.left
+                        anchors.right: audioView.miniArtContainer.right
                     }
                 }
             ]
@@ -246,7 +384,7 @@ ApplicationWindow {
             spacing: 14
 
             Text {
-                text: "Drop video or audio files here"
+                text: "Drop files, folders, or playlists here"
                 color: "#E5E9F0"
                 font.pixelSize: 20
                 font.weight: Font.Medium
@@ -260,34 +398,63 @@ ApplicationWindow {
                 Layout.alignment: Qt.AlignHCenter
             }
 
-            Button {
-                text: "Open Files..."
-                focusPolicy: Qt.NoFocus
+            RowLayout {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.topMargin: 6
-                implicitHeight: 36
-                onClicked: {
-                    root.addToPlaylistDialog = false
-                    fileDialog.open()
+                spacing: 10
+
+                Button {
+                    text: "Open Files..."
+                    focusPolicy: Qt.NoFocus
+                    implicitHeight: 36
+                    onClicked: {
+                        root.addToPlaylistDialog = false
+                        fileDialog.open()
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: parent.down ? "#3A74DF" : (parent.hovered ? "#5C96FF" : "#4F8CFF")
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#FFFFFF"
+                        font.pixelSize: 13
+                        font.weight: Font.Medium
+                        leftPadding: 18
+                        rightPadding: 18
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
-                background: Rectangle {
-                    radius: 8
-                    color: parent.down ? "#3A74DF" : (parent.hovered ? "#5C96FF" : "#4F8CFF")
-                }
-                contentItem: Text {
-                    text: parent.text
-                    color: "#FFFFFF"
-                    font.pixelSize: 13
-                    font.weight: Font.Medium
-                    leftPadding: 18
-                    rightPadding: 18
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+
+                Button {
+                    text: "Open Folder..."
+                    focusPolicy: Qt.NoFocus
+                    implicitHeight: 36
+                    onClicked: folderDialog.open()
+                    background: Rectangle {
+                        radius: 8
+                        color: parent.down ? Qt.rgba(1, 1, 1, 0.16)
+                             : parent.hovered ? Qt.rgba(1, 1, 1, 0.11)
+                             : Qt.rgba(1, 1, 1, 0.06)
+                        border.color: Qt.rgba(1, 1, 1, 0.12)
+                        border.width: 1
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#DCE3EE"
+                        font.pixelSize: 13
+                        font.weight: Font.Medium
+                        leftPadding: 16
+                        rightPadding: 16
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
             }
 
             Text {
-                text: "Space: Play/Pause  •  F: Fullscreen  •  [ / ]: Speed  •  R: Loop  •  L: Playlist"
+                text: "Space: Play/Pause  •  F: Fullscreen  •  I: Media Info  •  L: Playlist"
                 color: "#5D6676"
                 font.pixelSize: 11
                 Layout.alignment: Qt.AlignHCenter
@@ -295,41 +462,50 @@ ApplicationWindow {
             }
         }
 
-        // Stage pointer / double-click / wheel / fullscreen cursor auto-hide
+        // Stage pointer / double-click / fullscreen cursor auto-hide (Video Mode)
         MouseArea {
             anchors.fill: parent
-            enabled: root.player.hasMedia
+            enabled: root.player.hasMedia && !root.player.isAudioOnly
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton
             cursorShape: (root.fullscreenOverlayActive && !root.controlsShown) ? Qt.BlankCursor : Qt.ArrowCursor
 
             onPositionChanged: root.revealFullscreenOverlay()
             onDoubleClicked: root.toggleFullscreen()
-            onWheel: function(wheel) {
-                if (wheel.angleDelta.y !== 0) {
-                    root.player.adjustVolume(wheel.angleDelta.y > 0 ? 5 : -5)
+        }
+
+        // Scroll-wheel volume in both Video and Audio modes (never blocks AudioView buttons)
+        WheelHandler {
+            enabled: root.player.hasMedia
+            onWheel: function(event) {
+                if (event.angleDelta.y !== 0) {
+                    root.player.adjustVolume(event.angleDelta.y > 0 ? 5 : -5)
                 }
             }
         }
 
-        // Translucent OSD (volume bar, seek feedback, mute, speed, tracks, resume)
+        // Translucent OSD (volume bar, seek feedback, mute, speed, tracks, info, resume).
+        // Top-right in video mode (clear of subtitles); bottom-right in audio mode (clear of RG/Mini toolbar).
         OsdOverlay {
             id: osdOverlay
-            anchors.top: parent.top
+            anchors.top: root.player.isAudioOnly ? undefined : parent.top
+            anchors.bottom: root.player.isAudioOnly ? parent.bottom : undefined
             anchors.right: parent.right
             anchors.topMargin: 20
-            anchors.rightMargin: 20
+            anchors.bottomMargin: root.miniMode ? 8 : 16
+            anchors.rightMargin: root.miniMode ? 10 : 20
             z: 20
         }
     }
 
-    // Collapsible Playlist Panel (docked in windowed/audio mode, translucent drawer in fullscreen)
+    // Collapsible Docked Playlist Panel (sidebar in windowed/audio mode, translucent drawer in fullscreen)
     PlaylistPanel {
         id: playlistPanel
         player: root.player
+        detached: false
         translucent: root.fullscreenOverlayActive
-        visible: root.playlistOpen
-        width: Math.min(310, Math.max(220, root.width * 0.28))
+        visible: root.dockedPlaylistVisible
+        width: Math.min(320, Math.max(230, root.width * 0.28))
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.bottom: root.fullscreenOverlayActive ? parent.bottom : controlBar.top
@@ -339,6 +515,8 @@ ApplicationWindow {
             root.addToPlaylistDialog = true
             fileDialog.open()
         }
+        onSavePlaylistRequested: savePlaylistDialog.open()
+        onToggleDetachRequested: root.playlistDetached = true
         onCloseRequested: root.playlistOpen = false
     }
 
@@ -347,6 +525,7 @@ ApplicationWindow {
         id: controlBar
         player: root.player
         overlayMode: root.fullscreenOverlayActive
+        miniMode: root.miniMode
         playlistOpen: root.playlistOpen
         isFullscreen: root.isFullscreen
         z: 25
@@ -374,7 +553,7 @@ ApplicationWindow {
         onToggleFullscreenRequested: root.toggleFullscreen()
     }
 
-    // Drag-and-drop media or external subtitle files onto the window
+    // Drag-and-drop media, folders, playlists, or external subtitle files onto the window
     DropArea {
         id: dropArea
         anchors.fill: parent
@@ -416,7 +595,7 @@ ApplicationWindow {
                 anchors.centerIn: parent
                 text: dropArea.draggingSubtitles
                     ? "Drop subtitle file to load onto current video"
-                    : "Drop files to play  (hold Shift to append to playlist)"
+                    : "Drop files, folders, or .m3u to play  (hold Shift to append)"
                 color: "#E8F0FF"
                 font.pixelSize: 16
                 font.weight: Font.Medium
@@ -424,35 +603,44 @@ ApplicationWindow {
         }
     }
 
-    // Global keyboard shortcuts
-    Shortcut { sequence: "Space"; onActivated: root.player.togglePlayPause() }
-    Shortcut { sequence: "F"; onActivated: root.toggleFullscreen() }
-    Shortcut { sequence: "Escape"; enabled: root.isFullscreen; onActivated: root.showNormal() }
-    Shortcut { sequence: "Left"; onActivated: root.player.seekRelative(-5) }
-    Shortcut { sequence: "Right"; onActivated: root.player.seekRelative(5) }
-    Shortcut { sequence: "Shift+Left"; onActivated: root.player.seekRelative(-30) }
-    Shortcut { sequence: "Shift+Right"; onActivated: root.player.seekRelative(30) }
-    Shortcut { sequence: "Up"; onActivated: root.player.adjustVolume(5) }
-    Shortcut { sequence: "Down"; onActivated: root.player.adjustVolume(-5) }
-    Shortcut { sequence: "M"; onActivated: root.player.toggleMute() }
-    Shortcut { sequence: "["; onActivated: root.player.stepSpeed(-1) }
-    Shortcut { sequence: "]"; onActivated: root.player.stepSpeed(1) }
-    Shortcut { sequence: "Backspace"; onActivated: root.player.resetSpeed() }
-    Shortcut { sequence: "R"; onActivated: root.player.cycleLoopMode() }
-    Shortcut { sequence: "S"; onActivated: root.player.toggleShuffle() }
-    Shortcut { sequence: "A"; onActivated: root.player.cycleAudioTrack() }
-    Shortcut { sequence: "V"; onActivated: root.player.cycleSubtitleTrack() }
-    Shortcut { sequence: "PgUp"; onActivated: root.player.previousChapter() }
-    Shortcut { sequence: "PgDown"; onActivated: root.player.nextChapter() }
-    Shortcut { sequence: "L"; onActivated: root.playlistOpen = !root.playlistOpen }
-    Shortcut { sequence: "N"; onActivated: root.player.next() }
-    Shortcut { sequence: "P"; onActivated: root.player.previous() }
+    // Global keyboard shortcuts (disabled while typing in playlist filter)
+    Shortcut { sequence: "Space"; enabled: root.shortcutsEnabled; onActivated: root.player.togglePlayPause() }
+    Shortcut { sequence: "F"; enabled: root.shortcutsEnabled; onActivated: root.toggleFullscreen() }
+    Shortcut { sequence: "Escape"; enabled: root.isFullscreen && root.shortcutsEnabled; onActivated: root.showNormal() }
+    Shortcut { sequence: "Left"; enabled: root.shortcutsEnabled; onActivated: root.player.seekRelative(-5) }
+    Shortcut { sequence: "Right"; enabled: root.shortcutsEnabled; onActivated: root.player.seekRelative(5) }
+    Shortcut { sequence: "Shift+Left"; enabled: root.shortcutsEnabled; onActivated: root.player.seekRelative(-30) }
+    Shortcut { sequence: "Shift+Right"; enabled: root.shortcutsEnabled; onActivated: root.player.seekRelative(30) }
+    Shortcut { sequence: "Up"; enabled: root.shortcutsEnabled; onActivated: root.player.adjustVolume(5) }
+    Shortcut { sequence: "Down"; enabled: root.shortcutsEnabled; onActivated: root.player.adjustVolume(-5) }
+    Shortcut { sequence: "M"; enabled: root.shortcutsEnabled; onActivated: root.player.toggleMute() }
+    Shortcut { sequence: "Shift+M"; enabled: root.shortcutsEnabled; onActivated: root.toggleMiniMode() }
+    Shortcut { sequence: "G"; enabled: root.shortcutsEnabled; onActivated: root.player.cycleReplayGainMode() }
+    Shortcut { sequence: "I"; enabled: root.shortcutsEnabled; onActivated: root.player.showMediaInfo() }
+    Shortcut { sequence: "["; enabled: root.shortcutsEnabled; onActivated: root.player.stepSpeed(-1) }
+    Shortcut { sequence: "]"; enabled: root.shortcutsEnabled; onActivated: root.player.stepSpeed(1) }
+    Shortcut { sequence: "Backspace"; enabled: root.shortcutsEnabled; onActivated: root.player.resetSpeed() }
+    Shortcut { sequence: "R"; enabled: root.shortcutsEnabled; onActivated: root.player.cycleLoopMode() }
+    Shortcut { sequence: "S"; enabled: root.shortcutsEnabled; onActivated: root.player.toggleShuffle() }
+    Shortcut { sequence: "A"; enabled: root.shortcutsEnabled; onActivated: root.player.cycleAudioTrack() }
+    Shortcut { sequence: "V"; enabled: root.shortcutsEnabled; onActivated: root.player.cycleSubtitleTrack() }
+    Shortcut { sequence: "PgUp"; enabled: root.shortcutsEnabled; onActivated: root.player.previousChapter() }
+    Shortcut { sequence: "PgDown"; enabled: root.shortcutsEnabled; onActivated: root.player.nextChapter() }
+    Shortcut { sequence: "L"; enabled: root.shortcutsEnabled; onActivated: root.playlistOpen = !root.playlistOpen }
+    Shortcut { sequence: "N"; enabled: root.shortcutsEnabled; onActivated: root.player.next() }
+    Shortcut { sequence: "P"; enabled: root.shortcutsEnabled; onActivated: root.player.previous() }
     Shortcut {
         sequence: "O"
+        enabled: root.shortcutsEnabled
         onActivated: {
             root.addToPlaylistDialog = false
             fileDialog.open()
         }
+    }
+    Shortcut {
+        sequence: "Shift+O"
+        enabled: root.shortcutsEnabled
+        onActivated: folderDialog.open()
     }
     Shortcut {
         sequences: [StandardKey.Open]

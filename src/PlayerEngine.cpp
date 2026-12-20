@@ -1,5 +1,7 @@
 #include "PlayerEngine.h"
 
+#include "MediaScanner.h"
+
 #include <QDebug>
 #include <QFileInfo>
 #include <QMetaObject>
@@ -32,6 +34,13 @@ enum PropertyId : uint64_t {
     PropPlaylistPos,
     PropIdleActive,
     PropEofReached,
+    PropVideoCodec,
+    PropHwdecCurrent,
+    PropVideoParams,
+    PropContainerFps,
+    PropAudioCodecName,
+    PropAudioParams,
+    PropAudioBitrate,
 };
 
 constexpr std::array<double, 11> kSpeedSteps = {
@@ -99,6 +108,97 @@ QString formatSpeedText(double speed) {
     return QStringLiteral("Speed %1×").arg(s);
 }
 
+QString humanizeHwdec(const QString &hwdec) {
+    const QString h = hwdec.toLower();
+    if (h.isEmpty() || h == QLatin1String("no") || h == QLatin1String("none")) {
+        return {};
+    }
+    if (h.contains(QLatin1String("videotoolbox"))) {
+        return QStringLiteral("VideoToolbox");
+    }
+    if (h.contains(QLatin1String("vaapi"))) {
+        return QStringLiteral("VA-API");
+    }
+    if (h.contains(QLatin1String("nvdec")) || h.contains(QLatin1String("cuda"))) {
+        return QStringLiteral("NVDEC");
+    }
+    if (h.contains(QLatin1String("d3d11"))) {
+        return QStringLiteral("D3D11VA");
+    }
+    if (h.contains(QLatin1String("dxva"))) {
+        return QStringLiteral("DXVA2");
+    }
+    if (h.contains(QLatin1String("vulkan"))) {
+        return QStringLiteral("Vulkan");
+    }
+    return hwdec;
+}
+
+QString shortVideoCodec(const QString &raw) {
+    if (raw.isEmpty()) {
+        return {};
+    }
+    const QString first = raw.section(QLatin1Char(' '), 0, 0).toUpper();
+    if (first == QLatin1String("H264")) {
+        return QStringLiteral("H.264");
+    }
+    if (first == QLatin1String("HEVC") || first == QLatin1String("H265")) {
+        return QStringLiteral("HEVC");
+    }
+    return first;
+}
+
+QString formatSampleRate(int hz) {
+    if (hz <= 0) {
+        return {};
+    }
+    const double khz = static_cast<double>(hz) / 1000.0;
+    if (std::abs(khz - std::round(khz)) < 0.01) {
+        return QStringLiteral("%1 kHz").arg(static_cast<int>(std::round(khz)));
+    }
+    return QStringLiteral("%1 kHz").arg(QString::number(khz, 'f', 1));
+}
+
+QString bitDepthForLossless(const QString &codec, const QString &sampleFmt) {
+    const QString c = codec.toLower();
+    const bool isLossless = c == QLatin1String("flac")
+        || c == QLatin1String("alac")
+        || c == QLatin1String("wavpack")
+        || c == QLatin1String("ape")
+        || c == QLatin1String("tta")
+        || c.startsWith(QLatin1String("pcm"));
+    if (!isLossless) {
+        return {};
+    }
+    const QString f = sampleFmt.toLower();
+    if (f.startsWith(QLatin1String("s16"))) {
+        return QStringLiteral("16-bit");
+    }
+    if (f.startsWith(QLatin1String("s24")) || c.contains(QLatin1String("24"))) {
+        return QStringLiteral("24-bit");
+    }
+    if (f.startsWith(QLatin1String("s32"))) {
+        return QStringLiteral("32-bit");
+    }
+    return {};
+}
+
+QString humanizeChannels(int count, const QString &layout) {
+    if (count == 1 || layout == QLatin1String("mono")) {
+        return QStringLiteral("Mono");
+    }
+    if (count == 2 || layout == QLatin1String("stereo")) {
+        return QStringLiteral("Stereo");
+    }
+    if (!layout.isEmpty()) {
+        return layout;
+    }
+    if (count > 2) {
+        return QStringLiteral("%1ch").arg(count);
+    }
+    return {};
+}
+
 } // namespace
 
 PlayerEngine::PlayerEngine(AppSettings *settings, QObject *parent)
@@ -108,6 +208,7 @@ PlayerEngine::PlayerEngine(AppSettings *settings, QObject *parent)
         volume_ = settings_->volume();
         muted_ = settings_->muted();
         loopMode_ = settings_->loopMode();
+        replayGainMode_ = settings_->replayGainMode();
     }
 
     mpv_ = mpv_create();
@@ -136,6 +237,7 @@ PlayerEngine::PlayerEngine(AppSettings *settings, QObject *parent)
     }
 
     applyLoopModeToMpv();
+    applyReplayGainToMpv();
 
     mpv_observe_property(mpv_, PropPause, "pause", MPV_FORMAT_FLAG);
     mpv_observe_property(mpv_, PropTimePos, "time-pos", MPV_FORMAT_DOUBLE);
@@ -154,6 +256,13 @@ PlayerEngine::PlayerEngine(AppSettings *settings, QObject *parent)
     mpv_observe_property(mpv_, PropPlaylistPos, "playlist-pos", MPV_FORMAT_INT64);
     mpv_observe_property(mpv_, PropIdleActive, "idle-active", MPV_FORMAT_FLAG);
     mpv_observe_property(mpv_, PropEofReached, "eof-reached", MPV_FORMAT_FLAG);
+    mpv_observe_property(mpv_, PropVideoCodec, "video-codec", MPV_FORMAT_STRING);
+    mpv_observe_property(mpv_, PropHwdecCurrent, "hwdec-current", MPV_FORMAT_STRING);
+    mpv_observe_property(mpv_, PropVideoParams, "video-params", MPV_FORMAT_NODE);
+    mpv_observe_property(mpv_, PropContainerFps, "container-fps", MPV_FORMAT_DOUBLE);
+    mpv_observe_property(mpv_, PropAudioCodecName, "audio-codec-name", MPV_FORMAT_STRING);
+    mpv_observe_property(mpv_, PropAudioParams, "audio-params", MPV_FORMAT_NODE);
+    mpv_observe_property(mpv_, PropAudioBitrate, "audio-bitrate", MPV_FORMAT_DOUBLE);
 
     mpv_set_wakeup_callback(mpv_, &PlayerEngine::wakeupCallback, this);
 }
@@ -340,6 +449,19 @@ void PlayerEngine::handlePropertyChange(mpv_event_property *prop) {
             currentSubtitleTrackId_ = 0;
             chapters_.clear();
             currentChapter_ = -1;
+            videoCodec_.clear();
+            hwdecCurrent_.clear();
+            videoWidth_ = 0;
+            videoHeight_ = 0;
+            containerFps_ = 0.0;
+            isHdr_ = false;
+            audioCodec_.clear();
+            audioSampleRate_ = 0;
+            audioChannelCount_ = 0;
+            audioChannels_.clear();
+            audioSampleFormat_.clear();
+            audioBitrate_ = 0.0;
+            rebuildFormatBadges();
             emit positionChanged();
             emit durationChanged();
             emit mediaModeChanged();
@@ -359,6 +481,31 @@ void PlayerEngine::handlePropertyChange(mpv_event_property *prop) {
             }
             updateSleepInhibition();
         }
+    } else if (std::strcmp(prop->name, "video-codec") == 0) {
+        videoCodec_ = (prop->format == MPV_FORMAT_STRING && *static_cast<char **>(prop->data))
+            ? QString::fromUtf8(*static_cast<char **>(prop->data))
+            : QString{};
+        rebuildFormatBadges();
+    } else if (std::strcmp(prop->name, "hwdec-current") == 0) {
+        hwdecCurrent_ = (prop->format == MPV_FORMAT_STRING && *static_cast<char **>(prop->data))
+            ? QString::fromUtf8(*static_cast<char **>(prop->data))
+            : QString{};
+        rebuildFormatBadges();
+    } else if (std::strcmp(prop->name, "video-params") == 0) {
+        parseVideoParams(prop->format == MPV_FORMAT_NODE ? static_cast<const mpv_node *>(prop->data) : nullptr);
+    } else if (std::strcmp(prop->name, "container-fps") == 0) {
+        containerFps_ = (prop->format == MPV_FORMAT_DOUBLE) ? *static_cast<double *>(prop->data) : 0.0;
+        rebuildFormatBadges();
+    } else if (std::strcmp(prop->name, "audio-codec-name") == 0) {
+        audioCodec_ = (prop->format == MPV_FORMAT_STRING && *static_cast<char **>(prop->data))
+            ? QString::fromUtf8(*static_cast<char **>(prop->data))
+            : QString{};
+        rebuildFormatBadges();
+    } else if (std::strcmp(prop->name, "audio-params") == 0) {
+        parseAudioParams(prop->format == MPV_FORMAT_NODE ? static_cast<const mpv_node *>(prop->data) : nullptr);
+    } else if (std::strcmp(prop->name, "audio-bitrate") == 0) {
+        audioBitrate_ = (prop->format == MPV_FORMAT_DOUBLE) ? *static_cast<double *>(prop->data) : 0.0;
+        rebuildFormatBadges();
     }
 }
 
@@ -449,6 +596,7 @@ void PlayerEngine::parseTrackList(const mpv_node *node) {
     if (modeChanged) {
         emit mediaModeChanged();
         updateSleepInhibition();
+        rebuildFormatBadges();
     }
 
     audioTracks_ = std::move(nextAudioTracks);
@@ -567,6 +715,118 @@ void PlayerEngine::parseMetadata(const mpv_node *node) {
     }
 }
 
+void PlayerEngine::parseVideoParams(const mpv_node *node) {
+    int w = 0;
+    int h = 0;
+    bool hdr = false;
+    if (node && node->format == MPV_FORMAT_NODE_MAP && node->u.list) {
+        for (int i = 0; i < node->u.list->num; ++i) {
+            const char *key = node->u.list->keys[i];
+            const mpv_node &val = node->u.list->values[i];
+            if (std::strcmp(key, "w") == 0) {
+                w = static_cast<int>(nodeToInt(val));
+            } else if (std::strcmp(key, "h") == 0) {
+                h = static_cast<int>(nodeToInt(val));
+            } else if (std::strcmp(key, "gamma") == 0) {
+                const QString g = nodeToString(val).toLower();
+                if (g == QLatin1String("pq") || g == QLatin1String("hlg")) {
+                    hdr = true;
+                }
+            }
+        }
+    }
+    videoWidth_ = w;
+    videoHeight_ = h;
+    isHdr_ = hdr;
+    rebuildFormatBadges();
+}
+
+void PlayerEngine::parseAudioParams(const mpv_node *node) {
+    int rate = 0;
+    int chCount = 0;
+    QString chLayout;
+    QString fmt;
+    if (node && node->format == MPV_FORMAT_NODE_MAP && node->u.list) {
+        for (int i = 0; i < node->u.list->num; ++i) {
+            const char *key = node->u.list->keys[i];
+            const mpv_node &val = node->u.list->values[i];
+            if (std::strcmp(key, "samplerate") == 0) {
+                rate = static_cast<int>(nodeToInt(val));
+            } else if (std::strcmp(key, "channel-count") == 0) {
+                chCount = static_cast<int>(nodeToInt(val));
+            } else if (std::strcmp(key, "channels") == 0) {
+                chLayout = nodeToString(val);
+            } else if (std::strcmp(key, "format") == 0) {
+                fmt = nodeToString(val);
+            }
+        }
+    }
+    audioSampleRate_ = rate;
+    audioChannelCount_ = chCount;
+    audioChannels_ = chLayout;
+    audioSampleFormat_ = fmt;
+    rebuildFormatBadges();
+}
+
+void PlayerEngine::rebuildFormatBadges() {
+    QStringList vParts;
+    if (hasVideo_) {
+        const QString codec = shortVideoCodec(videoCodec_);
+        if (!codec.isEmpty()) {
+            vParts.push_back(codec);
+        }
+        if (videoWidth_ > 0 && videoHeight_ > 0) {
+            QString res = QStringLiteral("%1×%2").arg(videoWidth_).arg(videoHeight_);
+            if (isHdr_) {
+                res += QStringLiteral(" HDR");
+            }
+            vParts.push_back(res);
+        }
+        if (containerFps_ > 0.5) {
+            const double rounded = std::round(containerFps_);
+            if (std::abs(containerFps_ - rounded) < 0.05) {
+                vParts.push_back(QStringLiteral("%1 fps").arg(static_cast<int>(rounded)));
+            } else {
+                vParts.push_back(QStringLiteral("%1 fps").arg(QString::number(containerFps_, 'f', 2)));
+            }
+        }
+        const QString hw = humanizeHwdec(hwdecCurrent_);
+        if (!hw.isEmpty()) {
+            vParts.push_back(hw);
+        }
+    }
+
+    QStringList aParts;
+    if (!audioCodec_.isEmpty()) {
+        aParts.push_back(audioCodec_.toUpper());
+    }
+    const QString depth = bitDepthForLossless(audioCodec_, audioSampleFormat_);
+    const QString rate = formatSampleRate(audioSampleRate_);
+    if (!depth.isEmpty() && !rate.isEmpty()) {
+        aParts.push_back(QStringLiteral("%1 / %2").arg(depth, rate));
+    } else if (!rate.isEmpty()) {
+        aParts.push_back(rate);
+    }
+    if (depth.isEmpty() && audioBitrate_ >= 1000.0) {
+        aParts.push_back(QStringLiteral("%1 kbps").arg(static_cast<int>(std::lround(audioBitrate_ / 1000.0))));
+    }
+    const QString ch = humanizeChannels(audioChannelCount_, audioChannels_);
+    if (!ch.isEmpty()) {
+        aParts.push_back(ch);
+    }
+
+    const QString nextVideo = vParts.join(QStringLiteral("  •  "));
+    const QString nextAudio = aParts.join(QStringLiteral("  •  "));
+    const QString nextPrimary = hasVideo_ ? nextVideo : nextAudio;
+
+    if (videoFormatBadge_ != nextVideo || audioFormatBadge_ != nextAudio || formatBadge_ != nextPrimary) {
+        videoFormatBadge_ = nextVideo;
+        audioFormatBadge_ = nextAudio;
+        formatBadge_ = nextPrimary;
+        emit formatInfoChanged();
+    }
+}
+
 void PlayerEngine::openUrls(const QList<QUrl> &urls) {
     QStringList paths;
     paths.reserve(urls.size());
@@ -643,12 +903,19 @@ void PlayerEngine::loadPaths(const QStringList &paths, bool replaceExisting) {
     if (!mpv_ || paths.isEmpty()) {
         return;
     }
+
+    const QStringList expanded = MediaScanner::expandInputs(paths);
+    if (expanded.isEmpty()) {
+        emit osdRequested(QStringLiteral("No supported media files found"), 0.0, false);
+        return;
+    }
+
     if (!renderReady_) {
         if (replaceExisting) {
-            pendingPaths_ = paths;
+            pendingPaths_ = expanded;
             pendingReplace_ = true;
         } else {
-            pendingPaths_.append(paths);
+            pendingPaths_.append(expanded);
         }
         return;
     }
@@ -659,11 +926,11 @@ void PlayerEngine::loadPaths(const QStringList &paths, bool replaceExisting) {
     }
 
     const bool shouldReplaceFirst = replaceExisting || !hasMedia_;
-    for (int i = 0; i < paths.size(); ++i) {
+    for (int i = 0; i < expanded.size(); ++i) {
         const QString mode = (i == 0 && shouldReplaceFirst)
             ? QStringLiteral("replace")
             : QStringLiteral("append-play");
-        commandAsync({QStringLiteral("loadfile"), paths[i], mode});
+        commandAsync({QStringLiteral("loadfile"), expanded[i], mode});
     }
 
     int unpause = 0;
@@ -679,6 +946,16 @@ void PlayerEngine::playIndex(int index) {
     mpv_set_property_async(mpv_, 0, "playlist-pos", MPV_FORMAT_INT64, &pos);
     int unpause = 0;
     mpv_set_property_async(mpv_, 0, "pause", MPV_FORMAT_FLAG, &unpause);
+}
+
+void PlayerEngine::moveIndex(int from, int to) {
+    const int count = playlistModel_.totalCount();
+    if (!mpv_ || from == to || from < 0 || to < 0 || from >= count || to >= count) {
+        return;
+    }
+    // mpv's playlist-move inserts index1 before index2, so moving down requires to + 1.
+    const int mpvTarget = (from < to) ? (to + 1) : to;
+    commandAsync({QStringLiteral("playlist-move"), QString::number(from), QString::number(mpvTarget)});
 }
 
 void PlayerEngine::removeIndex(int index) {
@@ -699,6 +976,24 @@ void PlayerEngine::clearPlaylist() {
     }
     commandAsync({QStringLiteral("stop")});
     commandAsync({QStringLiteral("playlist-clear")});
+}
+
+bool PlayerEngine::savePlaylistToUrl(const QUrl &url) {
+    QString path = url.isLocalFile() ? url.toLocalFile() : url.toString();
+    if (path.isEmpty()) {
+        return false;
+    }
+    if (!path.endsWith(QStringLiteral(".m3u8"), Qt::CaseInsensitive)
+        && !path.endsWith(QStringLiteral(".m3u"), Qt::CaseInsensitive)) {
+        path += QStringLiteral(".m3u8");
+    }
+    const bool ok = MediaScanner::saveM3u8Playlist(path, playlistModel_.items());
+    if (ok) {
+        emit osdRequested(QStringLiteral("Saved playlist: %1").arg(QFileInfo(path).fileName()), 0.0, false);
+    } else {
+        emit osdRequested(QStringLiteral("Failed to save playlist"), 0.0, false);
+    }
+    return ok;
 }
 
 void PlayerEngine::togglePlayPause() {
@@ -886,6 +1181,50 @@ void PlayerEngine::cycleLoopMode() {
     setLoopMode((loopMode_ + 1) % 3, true);
 }
 
+void PlayerEngine::applyReplayGainToMpv() {
+    if (!mpv_) {
+        return;
+    }
+    const char *mode = "no";
+    if (replayGainMode_ == ReplayGainTrack) {
+        mode = "track";
+    } else if (replayGainMode_ == ReplayGainAlbum) {
+        mode = "album";
+    }
+    mpv_set_property_string(mpv_, "replaygain", mode);
+}
+
+void PlayerEngine::setReplayGainMode(int mode, bool showOsd) {
+    const int clamped = std::clamp(mode, static_cast<int>(ReplayGainOff), static_cast<int>(ReplayGainAlbum));
+    if (replayGainMode_ != clamped) {
+        replayGainMode_ = clamped;
+        applyReplayGainToMpv();
+        if (settings_) {
+            settings_->setReplayGainMode(replayGainMode_);
+        }
+        emit replayGainModeChanged();
+    }
+    if (showOsd) {
+        QString label;
+        switch (replayGainMode_) {
+        case ReplayGainTrack:
+            label = QStringLiteral("ReplayGain: Track");
+            break;
+        case ReplayGainAlbum:
+            label = QStringLiteral("ReplayGain: Album");
+            break;
+        default:
+            label = QStringLiteral("ReplayGain: Off");
+            break;
+        }
+        emit osdRequested(label, 0.0, false);
+    }
+}
+
+void PlayerEngine::cycleReplayGainMode() {
+    setReplayGainMode((replayGainMode_ + 1) % 3, true);
+}
+
 void PlayerEngine::toggleShuffle() {
     if (!mpv_) {
         return;
@@ -894,6 +1233,23 @@ void PlayerEngine::toggleShuffle() {
     commandAsync({shuffleEnabled_ ? QStringLiteral("playlist-shuffle") : QStringLiteral("playlist-unshuffle")});
     emit shuffleChanged();
     emit osdRequested(shuffleEnabled_ ? QStringLiteral("Shuffle: On") : QStringLiteral("Shuffle: Off"), 0.0, false);
+}
+
+void PlayerEngine::showMediaInfo() {
+    if (!hasMedia_) {
+        return;
+    }
+    QString summary;
+    if (!videoFormatBadge_.isEmpty() && !audioFormatBadge_.isEmpty()) {
+        summary = videoFormatBadge_ + QStringLiteral("  |  ") + audioFormatBadge_;
+    } else if (!videoFormatBadge_.isEmpty()) {
+        summary = videoFormatBadge_;
+    } else if (!audioFormatBadge_.isEmpty()) {
+        summary = audioFormatBadge_;
+    } else {
+        summary = mediaTitle_;
+    }
+    emit osdRequested(summary, 0.0, false);
 }
 
 void PlayerEngine::selectAudioTrack(int id) {

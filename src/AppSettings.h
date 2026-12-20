@@ -16,7 +16,9 @@ class AppSettings : public QObject {
     Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY mutedChanged)
     Q_PROPERTY(int loopMode READ loopMode WRITE setLoopMode NOTIFY loopModeChanged)
+    Q_PROPERTY(int replayGainMode READ replayGainMode WRITE setReplayGainMode NOTIFY replayGainModeChanged)
     Q_PROPERTY(bool playlistOpen READ playlistOpen WRITE setPlaylistOpen NOTIFY playlistOpenChanged)
+    Q_PROPERTY(bool playlistDetached READ playlistDetached WRITE setPlaylistDetached NOTIFY playlistDetachedChanged)
     Q_PROPERTY(bool resumeEnabled READ resumeEnabled WRITE setResumeEnabled NOTIFY resumeEnabledChanged)
     Q_PROPERTY(int windowWidth READ windowWidth NOTIFY windowGeometryChanged)
     Q_PROPERTY(int windowHeight READ windowHeight NOTIFY windowGeometryChanged)
@@ -37,8 +39,14 @@ public:
     int loopMode() const { return loopMode_; }
     void setLoopMode(int mode);
 
+    int replayGainMode() const { return replayGainMode_; }
+    void setReplayGainMode(int mode);
+
     bool playlistOpen() const { return playlistOpen_; }
     void setPlaylistOpen(bool open);
+
+    bool playlistDetached() const { return playlistDetached_; }
+    void setPlaylistDetached(bool detached);
 
     bool resumeEnabled() const { return resumeEnabled_; }
     void setResumeEnabled(bool enabled);
@@ -61,7 +69,9 @@ signals:
     void volumeChanged();
     void mutedChanged();
     void loopModeChanged();
+    void replayGainModeChanged();
     void playlistOpenChanged();
+    void playlistDetachedChanged();
     void resumeEnabledChanged();
     void windowGeometryChanged();
 
@@ -80,7 +90,9 @@ private:
     double volume_ = 100.0;
     bool muted_ = false;
     int loopMode_ = 0;
+    int replayGainMode_ = 0;
     bool playlistOpen_ = false;
+    bool playlistDetached_ = false;
     bool resumeEnabled_ = true;
 
     int windowWidth_ = 1120;

@@ -7,6 +7,7 @@ Rectangle {
     id: bar
     required property PlayerEngine player
     property bool overlayMode: false
+    property bool miniMode: false
     property bool playlistOpen: false
     property bool isFullscreen: false
     property bool hovered: hoverTracker.hovered
@@ -219,7 +220,7 @@ Rectangle {
 
             IconBtn {
                 text: "⏮"
-                enabled: bar.player.playlistModel.count > 1
+                enabled: bar.player.playlistModel.totalCount > 1
                 ToolTip.visible: hovered
                 ToolTip.text: "Previous (P)"
                 onClicked: bar.player.previous()
@@ -235,6 +236,7 @@ Rectangle {
             }
 
             IconBtn {
+                visible: !bar.miniMode
                 text: "⏹"
                 enabled: bar.player.hasMedia
                 ToolTip.visible: hovered
@@ -244,7 +246,7 @@ Rectangle {
 
             IconBtn {
                 text: "⏭"
-                enabled: bar.player.playlistModel.count > 1
+                enabled: bar.player.playlistModel.totalCount > 1
                 ToolTip.visible: hovered
                 ToolTip.text: "Next (N)"
                 onClicked: bar.player.next()
@@ -262,7 +264,7 @@ Rectangle {
             }
 
             IconBtn {
-                visible: bar.player.playlistModel.count > 1
+                visible: bar.player.playlistModel.totalCount > 1 && !bar.miniMode
                 implicitWidth: 34
                 text: "⇄"
                 activeState: bar.player.shuffleEnabled
@@ -271,7 +273,7 @@ Rectangle {
                 onClicked: bar.player.toggleShuffle()
             }
 
-            Item { width: 6 }
+            Item { width: bar.miniMode ? 2 : 6 }
 
             // Volume cluster
             IconBtn {
@@ -285,7 +287,7 @@ Rectangle {
 
             Slider {
                 id: volSlider
-                Layout.preferredWidth: 82
+                Layout.preferredWidth: bar.miniMode ? 58 : 82
                 implicitHeight: 20
                 focusPolicy: Qt.NoFocus
                 from: 0
@@ -321,6 +323,7 @@ Rectangle {
             }
 
             Text {
+                visible: !bar.miniMode
                 text: Math.round(bar.player.muted ? 0 : bar.player.volume) + "%"
                 color: "#8E98A8"
                 font.pixelSize: 11
@@ -329,10 +332,22 @@ Rectangle {
 
             Item { Layout.fillWidth: true }
 
+            // Subtle video format badge (shown when playing video with room)
+            Text {
+                visible: !bar.miniMode && bar.player.hasVideo && bar.player.videoFormatBadge !== "" && bar.width >= 900
+                text: bar.player.videoFormatBadge.replace(/  •  /g, " · ")
+                color: "#738096"
+                font.pixelSize: 10
+                font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "Monospace")
+                elide: Text.ElideRight
+                Layout.maximumWidth: 320
+                Layout.rightMargin: 6
+            }
+
             // Playback speed menu
             IconBtn {
                 id: speedBtn
-                visible: bar.player.hasMedia
+                visible: bar.player.hasMedia && !bar.miniMode
                 implicitWidth: 46
                 text: bar.formatSpeedBadge(bar.player.speed)
                 activeState: Math.abs(bar.player.speed - 1.0) > 0.01 || speedMenu.opened
@@ -350,7 +365,7 @@ Rectangle {
             // Chapters menu
             IconBtn {
                 id: chaptersBtn
-                visible: bar.player.chapters.length > 0
+                visible: bar.player.chapters.length > 0 && !bar.miniMode
                 implicitWidth: 38
                 text: "CH"
                 activeState: chaptersMenu.opened
@@ -368,7 +383,7 @@ Rectangle {
             // Audio tracks menu
             IconBtn {
                 id: audioBtn
-                visible: bar.player.audioTrackCount > 0
+                visible: bar.player.audioTrackCount > 0 && !bar.miniMode
                 implicitWidth: 40
                 text: "AUD"
                 activeState: audioMenu.opened
@@ -402,16 +417,17 @@ Rectangle {
             }
 
             IconBtn {
+                visible: !bar.miniMode
                 implicitWidth: 48
                 text: "Open"
                 ToolTip.visible: hovered
-                ToolTip.text: "Open Files (O)"
+                ToolTip.text: "Open Files (O) • Open Folder (Shift+O)"
                 onClicked: bar.openFilesRequested()
             }
 
             IconBtn {
                 implicitWidth: 62
-                text: "List (" + bar.player.playlistModel.count + ")"
+                text: "List (" + bar.player.playlistModel.totalCount + ")"
                 activeState: bar.playlistOpen
                 ToolTip.visible: hovered
                 ToolTip.text: "Toggle Playlist (L)"
