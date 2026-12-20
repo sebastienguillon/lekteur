@@ -1,12 +1,16 @@
 #pragma once
 
+#include "AppSettings.h"
 #include "PlaylistModel.h"
+#include "SleepInhibitor.h"
 
 #include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
+#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 #include <mpv/client.h>
 
@@ -24,16 +28,33 @@ class PlayerEngine : public QObject {
     Q_PROPERTY(double duration READ duration NOTIFY durationChanged)
     Q_PROPERTY(double volume READ volume NOTIFY volumeChanged)
     Q_PROPERTY(bool muted READ muted NOTIFY mutedChanged)
+    Q_PROPERTY(double speed READ speed NOTIFY speedChanged)
+    Q_PROPERTY(int loopMode READ loopMode NOTIFY loopModeChanged)
+    Q_PROPERTY(bool shuffleEnabled READ shuffleEnabled NOTIFY shuffleChanged)
+    Q_PROPERTY(bool sleepInhibited READ sleepInhibited NOTIFY sleepInhibitedChanged)
     Q_PROPERTY(QString mediaTitle READ mediaTitle NOTIFY metadataChanged)
     Q_PROPERTY(QString artist READ artist NOTIFY metadataChanged)
     Q_PROPERTY(QString album READ album NOTIFY metadataChanged)
     Q_PROPERTY(int playlistPos READ playlistPos NOTIFY playlistPosChanged)
     Q_PROPERTY(int audioTrackCount READ audioTrackCount NOTIFY tracksChanged)
     Q_PROPERTY(int subtitleTrackCount READ subtitleTrackCount NOTIFY tracksChanged)
+    Q_PROPERTY(QVariantList audioTracks READ audioTracks NOTIFY tracksChanged)
+    Q_PROPERTY(QVariantList subtitleTracks READ subtitleTracks NOTIFY tracksChanged)
+    Q_PROPERTY(int currentAudioTrackId READ currentAudioTrackId NOTIFY tracksChanged)
+    Q_PROPERTY(int currentSubtitleTrackId READ currentSubtitleTrackId NOTIFY tracksChanged)
+    Q_PROPERTY(QVariantList chapters READ chapters NOTIFY chaptersChanged)
+    Q_PROPERTY(int currentChapter READ currentChapter NOTIFY currentChapterChanged)
     Q_PROPERTY(PlaylistModel *playlistModel READ playlistModel CONSTANT)
 
 public:
-    explicit PlayerEngine(QObject *parent = nullptr);
+    enum LoopMode {
+        LoopOff = 0,
+        LoopTrack = 1,
+        LoopPlaylist = 2,
+    };
+    Q_ENUM(LoopMode)
+
+    explicit PlayerEngine(AppSettings *settings = nullptr, QObject *parent = nullptr);
     ~PlayerEngine() override;
 
     PlayerEngine(const PlayerEngine &) = delete;
@@ -51,17 +72,30 @@ public:
     double duration() const { return duration_; }
     double volume() const { return volume_; }
     bool muted() const { return muted_; }
+    double speed() const { return speed_; }
+    int loopMode() const { return loopMode_; }
+    bool shuffleEnabled() const { return shuffleEnabled_; }
+    bool sleepInhibited() const { return sleepInhibitor_.isInhibited(); }
     QString mediaTitle() const { return mediaTitle_; }
     QString artist() const { return artist_; }
     QString album() const { return album_; }
     int playlistPos() const { return playlistPos_; }
     int audioTrackCount() const { return audioTrackCount_; }
     int subtitleTrackCount() const { return subtitleTrackCount_; }
+    QVariantList audioTracks() const { return audioTracks_; }
+    QVariantList subtitleTracks() const { return subtitleTracks_; }
+    int currentAudioTrackId() const { return currentAudioTrackId_; }
+    int currentSubtitleTrackId() const { return currentSubtitleTrackId_; }
+    QVariantList chapters() const { return chapters_; }
+    int currentChapter() const { return currentChapter_; }
     PlaylistModel *playlistModel() { return &playlistModel_; }
 
     Q_INVOKABLE void openUrls(const QList<QUrl> &urls);
     Q_INVOKABLE void appendUrls(const QList<QUrl> &urls);
     Q_INVOKABLE void openLocalPaths(const QStringList &paths);
+    Q_INVOKABLE void addSubtitleUrls(const QList<QUrl> &urls);
+    Q_INVOKABLE bool isSubtitleUrl(const QUrl &url) const;
+
     Q_INVOKABLE void playIndex(int index);
     Q_INVOKABLE void removeIndex(int index);
     Q_INVOKABLE void clearPlaylist();
@@ -71,11 +105,29 @@ public:
     Q_INVOKABLE void previous();
     Q_INVOKABLE void seekAbsolute(double seconds);
     Q_INVOKABLE void seekRelative(double seconds);
+
     Q_INVOKABLE void setVolume(double vol, bool showOsd = true);
     Q_INVOKABLE void adjustVolume(double delta);
     Q_INVOKABLE void toggleMute();
+
+    Q_INVOKABLE void setSpeed(double speed, bool showOsd = true);
+    Q_INVOKABLE void stepSpeed(int direction);
+    Q_INVOKABLE void resetSpeed();
+
+    Q_INVOKABLE void setLoopMode(int mode, bool showOsd = true);
+    Q_INVOKABLE void cycleLoopMode();
+    Q_INVOKABLE void toggleShuffle();
+
+    Q_INVOKABLE void selectAudioTrack(int id);
+    Q_INVOKABLE void selectSubtitleTrack(int id);
     Q_INVOKABLE void cycleAudioTrack();
     Q_INVOKABLE void cycleSubtitleTrack();
+
+    Q_INVOKABLE void nextChapter();
+    Q_INVOKABLE void previousChapter();
+    Q_INVOKABLE void seekToChapter(int index);
+    Q_INVOKABLE QString chapterTitleAt(double seconds) const;
+
     Q_INVOKABLE QString formatTime(double seconds) const;
 
 signals:
@@ -86,9 +138,15 @@ signals:
     void durationChanged();
     void volumeChanged();
     void mutedChanged();
+    void speedChanged();
+    void loopModeChanged();
+    void shuffleChanged();
+    void sleepInhibitedChanged();
     void metadataChanged();
     void playlistPosChanged();
     void tracksChanged();
+    void chaptersChanged();
+    void currentChapterChanged();
     void osdRequested(const QString &text, double barValue, bool showBar);
 
 private slots:
@@ -99,13 +157,20 @@ private:
     void handleEvent(mpv_event *event);
     void handlePropertyChange(mpv_event_property *prop);
     void parseTrackList(const mpv_node *node);
+    void parseChapterList(const mpv_node *node);
     void parsePlaylist(const mpv_node *node);
     void parseMetadata(const mpv_node *node);
     void loadPaths(const QStringList &paths, bool replaceExisting);
     void commandAsync(const QStringList &args);
+    void updateSleepInhibition();
+    void persistCurrentPosition(bool flushToDisk);
+    void applyResumeForLoadedFile();
+    void applyLoopModeToMpv();
 
+    QPointer<AppSettings> settings_;
     mpv_handle *mpv_ = nullptr;
     PlaylistModel playlistModel_;
+    SleepInhibitor sleepInhibitor_;
     bool renderReady_ = false;
     QStringList pendingPaths_;
     bool pendingReplace_ = true;
@@ -117,13 +182,27 @@ private:
     bool eofReached_ = false;
     double position_ = 0.0;
     double duration_ = 0.0;
+    double lastSavedPos_ = -1.0;
     double volume_ = 100.0;
     bool muted_ = false;
+    double speed_ = 1.0;
+    int loopMode_ = LoopOff;
+    bool shuffleEnabled_ = false;
+
+    QString currentPath_;
     QString mediaTitle_;
     QString fallbackFilename_;
     QString artist_;
     QString album_;
     int playlistPos_ = -1;
+
     int audioTrackCount_ = 0;
     int subtitleTrackCount_ = 0;
+    QVariantList audioTracks_;
+    QVariantList subtitleTracks_;
+    int currentAudioTrackId_ = 0;
+    int currentSubtitleTrackId_ = 0;
+
+    QVariantList chapters_;
+    int currentChapter_ = -1;
 };

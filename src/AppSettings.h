@@ -1,0 +1,94 @@
+#pragma once
+
+#include <QHash>
+#include <QObject>
+#include <QRect>
+#include <QSettings>
+#include <QString>
+#include <QtQml/qqmlregistration.h>
+#include <cstdint>
+
+class AppSettings : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Provided by application entry point")
+
+    Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
+    Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY mutedChanged)
+    Q_PROPERTY(int loopMode READ loopMode WRITE setLoopMode NOTIFY loopModeChanged)
+    Q_PROPERTY(bool playlistOpen READ playlistOpen WRITE setPlaylistOpen NOTIFY playlistOpenChanged)
+    Q_PROPERTY(bool resumeEnabled READ resumeEnabled WRITE setResumeEnabled NOTIFY resumeEnabledChanged)
+    Q_PROPERTY(int windowWidth READ windowWidth NOTIFY windowGeometryChanged)
+    Q_PROPERTY(int windowHeight READ windowHeight NOTIFY windowGeometryChanged)
+    Q_PROPERTY(int windowX READ windowX NOTIFY windowGeometryChanged)
+    Q_PROPERTY(int windowY READ windowY NOTIFY windowGeometryChanged)
+    Q_PROPERTY(bool hasSavedWindowPos READ hasSavedWindowPos NOTIFY windowGeometryChanged)
+
+public:
+    explicit AppSettings(QObject *parent = nullptr);
+    ~AppSettings() override;
+
+    double volume() const { return volume_; }
+    void setVolume(double v);
+
+    bool muted() const { return muted_; }
+    void setMuted(bool m);
+
+    int loopMode() const { return loopMode_; }
+    void setLoopMode(int mode);
+
+    bool playlistOpen() const { return playlistOpen_; }
+    void setPlaylistOpen(bool open);
+
+    bool resumeEnabled() const { return resumeEnabled_; }
+    void setResumeEnabled(bool enabled);
+
+    int windowWidth() const { return windowWidth_; }
+    int windowHeight() const { return windowHeight_; }
+    int windowX() const { return windowX_; }
+    int windowY() const { return windowY_; }
+    bool hasSavedWindowPos() const { return hasSavedWindowPos_; }
+
+    Q_INVOKABLE void saveWindowGeometry(int x, int y, int width, int height);
+
+    // Per-file resume position persistence (LRU-bounded JSON store in AppDataLocation).
+    double resumePositionFor(const QString &path) const;
+    void saveResumePosition(const QString &path, double position, double duration);
+    void clearResumePosition(const QString &path);
+    void flush();
+
+signals:
+    void volumeChanged();
+    void mutedChanged();
+    void loopModeChanged();
+    void playlistOpenChanged();
+    void resumeEnabledChanged();
+    void windowGeometryChanged();
+
+private:
+    struct ResumeEntry {
+        double position = 0.0;
+        qint64 updatedAt = 0;
+    };
+
+    QString resumeFilePath() const;
+    QString canonicalKey(const QString &path) const;
+    void loadResumeStore();
+    void saveResumeStore();
+
+    QSettings settings_;
+    double volume_ = 100.0;
+    bool muted_ = false;
+    int loopMode_ = 0;
+    bool playlistOpen_ = false;
+    bool resumeEnabled_ = true;
+
+    int windowWidth_ = 1120;
+    int windowHeight_ = 680;
+    int windowX_ = 0;
+    int windowY_ = 0;
+    bool hasSavedWindowPos_ = false;
+
+    QHash<QString, ResumeEntry> resumeEntries_;
+    bool resumeDirty_ = false;
+};

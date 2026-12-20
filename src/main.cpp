@@ -1,3 +1,4 @@
+#include "AppSettings.h"
 #include "PlayerEngine.h"
 
 #include <QCommandLineParser>
@@ -43,13 +44,17 @@ int main(int argc, char *argv[]) {
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Media files or URLs to open."), QStringLiteral("[files...]"));
     parser.process(app);
 
-    // Declared before QQmlApplicationEngine so C++ reverse-order destruction guarantees
-    // the QML window & OpenGL mpv_render_context are destroyed before mpv_terminate_destroy().
-    PlayerEngine playerEngine;
+    // Destruction order matters:
+    // 1. qmlEngine destroyed FIRST -> tears down window & OpenGL mpv_render_context
+    // 2. playerEngine destroyed SECOND -> flushes resume pos to appSettings & destroys mpv_handle
+    // 3. appSettings destroyed LAST -> syncs QSettings & resume.json cleanly
+    AppSettings appSettings;
+    PlayerEngine playerEngine(&appSettings);
 
     QQmlApplicationEngine qmlEngine;
     qmlEngine.setInitialProperties({
         {QStringLiteral("player"), QVariant::fromValue(&playerEngine)},
+        {QStringLiteral("appSettings"), QVariant::fromValue(&appSettings)},
     });
 
     QObject::connect(

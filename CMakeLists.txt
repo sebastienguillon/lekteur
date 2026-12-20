@@ -23,6 +23,9 @@ find_package(Qt6 REQUIRED COMPONENTS
     QuickControls2
     OpenGL
 )
+if(UNIX AND NOT APPLE)
+    find_package(Qt6 QUIET COMPONENTS DBus)
+endif()
 
 qt_standard_project_setup(REQUIRES 6.5)
 if(COMMAND qt_policy)
@@ -68,6 +71,7 @@ set(LEKTEUR_QML_FILES
     qml/OsdOverlay.qml
     qml/PlaylistPanel.qml
     qml/AudioView.qml
+    qml/TrackMenu.qml
 )
 foreach(qml_file IN LISTS LEKTEUR_QML_FILES)
     get_filename_component(qml_name "${qml_file}" NAME)
@@ -78,10 +82,14 @@ qt_add_qml_module(lekteur
     URI Lekteur
     VERSION 1.0
     SOURCES
+        src/AppSettings.h
+        src/AppSettings.cpp
         src/PlayerEngine.h
         src/PlayerEngine.cpp
         src/PlaylistModel.h
         src/PlaylistModel.cpp
+        src/SleepInhibitor.h
+        src/SleepInhibitor.cpp
         src/VideoSurface.h
         src/VideoSurface.cpp
     QML_FILES
@@ -104,6 +112,13 @@ target_link_libraries(lekteur PRIVATE
     Qt6::OpenGL
     ${MPV_TARGET}
 )
+
+if(APPLE)
+    target_link_libraries(lekteur PRIVATE "-framework IOKit")
+elseif(UNIX AND TARGET Qt6::DBus)
+    target_link_libraries(lekteur PRIVATE Qt6::DBus)
+    target_compile_definitions(lekteur PRIVATE LEKTEUR_HAS_DBUS=1)
+endif()
 
 if(APPLE)
     set_target_properties(lekteur PROPERTIES

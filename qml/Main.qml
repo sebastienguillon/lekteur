@@ -7,9 +7,10 @@ import Lekteur
 ApplicationWindow {
     id: root
     required property PlayerEngine player
+    required property AppSettings appSettings
 
-    width: 1120
-    height: 680
+    width: appSettings.windowWidth
+    height: appSettings.windowHeight
     minimumWidth: 640
     minimumHeight: 420
     visible: true
@@ -18,16 +19,58 @@ ApplicationWindow {
 
     readonly property bool isFullscreen: visibility === Window.FullScreen
     readonly property bool fullscreenOverlayActive: isFullscreen && !player.isAudioOnly
-    property bool playlistOpen: false
+    property bool playlistOpen: appSettings.playlistOpen
     property bool fsPointerActive: true
     property bool addToPlaylistDialog: false
+    property bool geometryReady: false
 
     readonly property bool controlsShown: !fullscreenOverlayActive
         || fsPointerActive
         || controlBar.hovered
+        || controlBar.anyMenuOpen
         || playlistOpen
         || player.paused
         || !player.hasMedia
+
+    Component.onCompleted: {
+        if (appSettings.hasSavedWindowPos) {
+            x = appSettings.windowX
+            y = appSettings.windowY
+        }
+        geometryReady = true
+    }
+
+    onPlaylistOpenChanged: {
+        if (geometryReady) {
+            appSettings.playlistOpen = playlistOpen
+        }
+    }
+
+    onXChanged: scheduleGeometrySave()
+    onYChanged: scheduleGeometrySave()
+    onWidthChanged: scheduleGeometrySave()
+    onHeightChanged: scheduleGeometrySave()
+    onClosing: {
+        if (!isFullscreen && visibility === Window.Windowed) {
+            appSettings.saveWindowGeometry(x, y, width, height)
+        }
+    }
+
+    function scheduleGeometrySave() {
+        if (geometryReady && !isFullscreen && visibility === Window.Windowed) {
+            geometrySaveTimer.restart()
+        }
+    }
+
+    Timer {
+        id: geometrySaveTimer
+        interval: 400
+        onTriggered: {
+            if (!root.isFullscreen && root.visibility === Window.Windowed) {
+                root.appSettings.saveWindowGeometry(root.x, root.y, root.width, root.height)
+            }
+        }
+    }
 
     function toggleFullscreen() {
         if (player.isAudioOnly) {
@@ -48,6 +91,18 @@ ApplicationWindow {
         }
         fsPointerActive = true
         fsHideTimer.restart()
+    }
+
+    function areAllSubtitles(urls) {
+        if (!urls || urls.length === 0) {
+            return false
+        }
+        for (var i = 0; i < urls.length; ++i) {
+            if (!root.player.isSubtitleUrl(urls[i])) {
+                return false
+            }
+        }
+        return true
     }
 
     onIsFullscreenChanged: {
@@ -83,13 +138,17 @@ ApplicationWindow {
         id: fsHideTimer
         interval: 2500
         onTriggered: {
-            if (root.fullscreenOverlayActive && !controlBar.hovered && !root.playlistOpen && !root.player.paused) {
+            if (root.fullscreenOverlayActive
+                && !controlBar.hovered
+                && !controlBar.anyMenuOpen
+                && !root.playlistOpen
+                && !root.player.paused) {
                 root.fsPointerActive = false
             }
         }
     }
 
-    // Native multi-file picker
+    // Native multi-file picker for media
     FileDialog {
         id: fileDialog
         title: root.addToPlaylistDialog ? "Add Media to Playlist" : "Open Media Files"
@@ -107,6 +166,18 @@ ApplicationWindow {
                 root.player.openUrls(selectedFiles)
             }
         }
+    }
+
+    // Native file picker for external subtitles
+    FileDialog {
+        id: subtitleDialog
+        title: "Load External Subtitle"
+        fileMode: FileDialog.OpenFiles
+        nameFilters: [
+            "Subtitle files (*.srt *.ass *.ssa *.vtt *.sub *.sup *.mks *.lrc)",
+            "All files (*)"
+        ]
+        onAccepted: root.player.addSubtitleUrls(selectedFiles)
     }
 
     // Main viewport stage (video, audio view, or welcome state)
@@ -216,7 +287,7 @@ ApplicationWindow {
             }
 
             Text {
-                text: "Space: Play/Pause  •  F: Fullscreen  •  ↑/↓ or Scroll: Volume  •  L: Playlist"
+                text: "Space: Play/Pause  •  F: Fullscreen  •  [ / ]: Speed  •  R: Loop  •  L: Playlist"
                 color: "#5D6676"
                 font.pixelSize: 11
                 Layout.alignment: Qt.AlignHCenter
@@ -241,7 +312,7 @@ ApplicationWindow {
             }
         }
 
-        // Translucent OSD (volume bar, seek feedback, mute, track switches) — visible in both modes
+        // Translucent OSD (volume bar, seek feedback, mute, speed, tracks, resume)
         OsdOverlay {
             id: osdOverlay
             anchors.top: parent.top
@@ -285,7 +356,7 @@ ApplicationWindow {
         anchors.horizontalCenter: root.fullscreenOverlayActive ? parent.horizontalCenter : undefined
         anchors.left: root.fullscreenOverlayActive ? undefined : parent.left
         anchors.right: root.fullscreenOverlayActive ? undefined : parent.right
-        width: root.fullscreenOverlayActive ? Math.min(parent.width - 48, 920) : parent.width
+        width: root.fullscreenOverlayActive ? Math.min(parent.width - 48, 980) : parent.width
 
         opacity: root.controlsShown ? 1.0 : 0.0
         visible: opacity > 0.01
@@ -298,17 +369,31 @@ ApplicationWindow {
             root.addToPlaylistDialog = false
             fileDialog.open()
         }
+        onLoadSubtitleRequested: subtitleDialog.open()
         onTogglePlaylistRequested: root.playlistOpen = !root.playlistOpen
         onToggleFullscreenRequested: root.toggleFullscreen()
     }
 
-    // Drag-and-drop files onto the window (hold Shift to append to playlist)
+    // Drag-and-drop media or external subtitle files onto the window
     DropArea {
+        id: dropArea
         anchors.fill: parent
         z: 40
 
+        property bool draggingSubtitles: false
+
+        onEntered: function(drag) {
+            draggingSubtitles = root.player.hasMedia && drag.hasUrls && root.areAllSubtitles(drag.urls)
+        }
+        onExited: draggingSubtitles = false
+
         onDropped: function(drop) {
+            draggingSubtitles = false
             if (!drop.hasUrls || drop.urls.length === 0) {
+                return
+            }
+            if (root.player.hasMedia && root.areAllSubtitles(drop.urls)) {
+                root.player.addSubtitleUrls(drop.urls)
                 return
             }
             if (drop.modifiers & Qt.ShiftModifier) {
@@ -322,14 +407,16 @@ ApplicationWindow {
             anchors.fill: parent
             anchors.margins: 10
             radius: 12
-            visible: parent.containsDrag
+            visible: dropArea.containsDrag
             color: Qt.rgba(0.31, 0.55, 1.0, 0.12)
             border.color: "#4F8CFF"
             border.width: 2
 
             Text {
                 anchors.centerIn: parent
-                text: "Drop files to play  (hold Shift to append to playlist)"
+                text: dropArea.draggingSubtitles
+                    ? "Drop subtitle file to load onto current video"
+                    : "Drop files to play  (hold Shift to append to playlist)"
                 color: "#E8F0FF"
                 font.pixelSize: 16
                 font.weight: Font.Medium
@@ -348,6 +435,15 @@ ApplicationWindow {
     Shortcut { sequence: "Up"; onActivated: root.player.adjustVolume(5) }
     Shortcut { sequence: "Down"; onActivated: root.player.adjustVolume(-5) }
     Shortcut { sequence: "M"; onActivated: root.player.toggleMute() }
+    Shortcut { sequence: "["; onActivated: root.player.stepSpeed(-1) }
+    Shortcut { sequence: "]"; onActivated: root.player.stepSpeed(1) }
+    Shortcut { sequence: "Backspace"; onActivated: root.player.resetSpeed() }
+    Shortcut { sequence: "R"; onActivated: root.player.cycleLoopMode() }
+    Shortcut { sequence: "S"; onActivated: root.player.toggleShuffle() }
+    Shortcut { sequence: "A"; onActivated: root.player.cycleAudioTrack() }
+    Shortcut { sequence: "V"; onActivated: root.player.cycleSubtitleTrack() }
+    Shortcut { sequence: "PgUp"; onActivated: root.player.previousChapter() }
+    Shortcut { sequence: "PgDown"; onActivated: root.player.nextChapter() }
     Shortcut { sequence: "L"; onActivated: root.playlistOpen = !root.playlistOpen }
     Shortcut { sequence: "N"; onActivated: root.player.next() }
     Shortcut { sequence: "P"; onActivated: root.player.previous() }
