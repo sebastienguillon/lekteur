@@ -1,0 +1,201 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*.[0-9]*.[0-9]*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-version:
+    name: Verify CalVer & Tag
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      is_prerelease: ${{ steps.ver.outputs.is_prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Extract and verify version against CMakeLists.txt
+        id: ver
+        run: |
+          NUMERIC="$(sed -n 's/^set(LEKTEUR_VERSION_NUMERIC "\([^"]*\)").*/\1/p' CMakeLists.txt)"
+          PRERELEASE="$(sed -n 's/^set(LEKTEUR_VERSION_PRERELEASE "\([^"]*\)").*/\1/p' CMakeLists.txt)"
+          if [[ -z "$NUMERIC" ]]; then
+            echo "Error: Could not read LEKTEUR_VERSION_NUMERIC from CMakeLists.txt" >&2
+            exit 1
+          fi
+          if [[ -n "$PRERELEASE" ]]; then
+            FULL="${NUMERIC}-${PRERELEASE}"
+            IS_PRE="true"
+          else
+            FULL="${NUMERIC}"
+            IS_PRE="false"
+          fi
+
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG_VER="${GITHUB_REF_NAME#v}"
+            if [[ "$TAG_VER" != "$FULL" ]]; then
+              echo "Error: Git tag '${GITHUB_REF_NAME}' (${TAG_VER}) does not match CMakeLists.txt version (${FULL})." >&2
+              echo "Update LEKTEUR_VERSION_NUMERIC / LEKTEUR_VERSION_PRERELEASE in CMakeLists.txt before tagging." >&2
+              exit 1
+            fi
+          fi
+
+          echo "version=${FULL}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
+          echo "Release version verified: ${FULL} (prerelease=${IS_PRE})"
+
+  package-macos:
+    name: Package macOS (.dmg)
+    needs: verify-version
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Qt 6, libmpv, and dylibbundler
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install cmake ninja pkgconf qtbase qtdeclarative qtshadertools qtsvg mpv dylibbundler
+
+      - name: Build and Test
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+      - name: Bundle macOS DMG
+        run: |
+          ./packaging/macos/bundle_dmg.sh build "dist/lekteur-${{ needs.verify-version.outputs.version }}-macos-arm64.dmg"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lekteur-macos-arm64
+          path: dist/lekteur-*-macos-arm64.dmg
+
+  package-linux:
+    name: Package Linux (.AppImage)
+    needs: verify-version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Qt 6, libmpv, and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config g++ curl ca-certificates file \
+            qt6-base-dev qt6-declarative-dev qt6-qpa-plugins \
+            qml6-module-qtquick-controls qml6-module-qtquick-dialogs \
+            qml6-module-qt-labs-platform qml6-module-qtquick-layouts \
+            qml6-module-qtquick-window qml6-module-qtquick-templates \
+            libmpv-dev libdbus-1-dev libgl1-mesa-dev
+
+      - name: Build and Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+      - name: Bundle Linux AppImage
+        run: |
+          ./packaging/linux/bundle_appimage.sh build "dist/lekteur-${{ needs.verify-version.outputs.version }}-linux-x86_64.AppImage"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lekteur-linux-x86_64
+          path: dist/lekteur-*-linux-x86_64.AppImage
+
+  package-windows:
+    name: Package Windows (.zip)
+    needs: verify-version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          host: 'windows'
+          target: 'desktop'
+          arch: 'win64_msvc2022_64'
+
+      - name: Download libmpv dev package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path mpv-dev | Out-Null
+          $headers = @{ "User-Agent" = "lekteur-release" }
+          if ($env:GITHUB_TOKEN) { $headers["Authorization"] = "Bearer $env:GITHUB_TOKEN" }
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest" -Headers $headers
+          $asset = $release.assets | Where-Object { $_.name -match "^mpv-dev-x86_64-.*\.7z$" -and $_.name -notmatch "v3" } | Select-Object -First 1
+          if (-not $asset) { throw "Could not locate mpv-dev x86_64 asset" }
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile mpv-dev.7z -Headers $headers
+          7z x mpv-dev.7z -ompv-dev | Out-Null
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build, Test, and Bundle Windows ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { throw "Visual Studio C++ toolchain not found" }
+          & "$vsPath\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+
+          & .\packaging\windows\prepare_mpv_lib.ps1 -MpvDir mpv-dev
+
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+            "-DMPV_INCLUDE_DIR=$PWD\mpv-dev\include" `
+            "-DMPV_LIBRARY=$PWD\mpv-dev\mpv.lib"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          cmake --build build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $dll = Get-ChildItem -Path mpv-dev -Recurse -Filter "libmpv-*.dll" | Select-Object -First 1
+          Copy-Item $dll.FullName build\
+
+          $env:QT_QPA_PLATFORM = "offscreen"
+          ctest --test-dir build --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          & .\packaging\windows\bundle_zip.ps1 `
+            -BuildDir build `
+            -MpvDir mpv-dev `
+            -OutZip "dist\lekteur-${{ needs.verify-version.outputs.version }}-windows-x64.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lekteur-windows-x64
+          path: dist/lekteur-*-windows-x64.zip
+
+  publish:
+    name: Publish GitHub Release
+    if: github.ref_type == 'tag'
+    needs: [verify-version, package-macos, package-linux, package-windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: |
+          sha256sum lekteur-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: release-assets/*
+          prerelease: ${{ needs.verify-version.outputs.is_prerelease == 'true' }}
+          generate_release_notes: true

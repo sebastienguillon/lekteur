@@ -48,3 +48,19 @@ For published GitHub pre-releases, append an incrementing number (`2026.12.0-alp
 | **Windows `.msi` (legacy Windows Installer)** | Caps `Major` at `255` (incompatible with 4-digit years) | Prefer Inno Setup / NSIS / MSIX / portable `.zip` over `.msi` (or map `YY.M.MICRO` if `.msi` is ever added) |
 | **Linux (AppImage, Flatpak, GitHub Releases)** | Standard hyphen pre-release suffix | `2026.12.0-alpha.1` |
 | **Linux (`.deb`, `.rpm`)** | Hyphen sorts *newer* than the base version (`2026.12.0-alpha > 2026.12.0`) | Packaging scripts translate `-` to `~` (`2026.12.0~alpha.1 < 2026.12.0`) |
+
+---
+
+## Cutting a Release
+
+Release packages (`.dmg`, `.AppImage`, `.zip` + `SHA256SUMS.txt`) are built automatically by `.github/workflows/release.yml` **only when a version tag (`v*`) is pushed** (normal pushes/PRs run fast verification builds in `.github/workflows/ci.yml` without packaging).
+
+1. Update `LEKTEUR_VERSION_NUMERIC` and `LEKTEUR_VERSION_PRERELEASE` in `CMakeLists.txt` (leave `LEKTEUR_VERSION_PRERELEASE` empty for a stable release).
+2. Commit and push to `master` so CI is green on macOS, Linux, and Windows.
+3. Create and push an annotated matching Git tag:
+   ```bash
+   git tag -a v2026.12.0-alpha.1 -m "Lekteur 2026.12.0-alpha.1"
+   git push origin v2026.12.0-alpha.1
+   ```
+4. The `verify-version` job asserts the tag matches `CMakeLists.txt`, builds & tests all 3 platforms, generates `SHA256SUMS.txt`, and publishes a GitHub Release (automatically marked **Pre-release** when a suffix like `-alpha.1` is present).
+5. You can also test the full 3-platform packaging pipeline anytime without publishing a release via **Actions → Release → Run workflow** (`workflow_dispatch`).

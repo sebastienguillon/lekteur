@@ -6,15 +6,23 @@ on:
   pull_request:
     branches: [master, main]
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   macos:
+    name: macOS (arm64)
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Qt 6 and libmpv via Homebrew
         run: |
-          brew install cmake ninja pkgconf qtbase qtdeclarative qtshadertools qtsvg mpv
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install cmake ninja pkgconf qtbase qtdeclarative qtshadertools qtsvg mpv
 
       - name: Configure and Build
         run: |
@@ -28,15 +36,16 @@ jobs:
         run: ./build/lekteur.app/Contents/MacOS/lekteur --version
 
   linux:
+    name: Linux (x86_64 + ASan/UBSan)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Qt 6, libmpv, and D-Bus dev packages
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build pkg-config g++ xvfb \
+            cmake ninja-build pkg-config g++ \
             qt6-base-dev qt6-declarative-dev \
             qml6-module-qtquick-controls qml6-module-qtquick-dialogs \
             qml6-module-qt-labs-platform \
@@ -55,10 +64,17 @@ jobs:
           ASAN_OPTIONS: detect_leaks=0
         run: ctest --test-dir build --output-on-failure
 
+      - name: Verify Binary Version
+        env:
+          QT_QPA_PLATFORM: offscreen
+          ASAN_OPTIONS: detect_leaks=0
+        run: ./build/lekteur --version
+
   windows:
+    name: Windows (x64 MSVC)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Qt 6
         uses: jurplel/install-qt-action@v4
@@ -72,25 +88,37 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path mpv-dev | Out-Null
-          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest"
+          $headers = @{ "User-Agent" = "lekteur-ci" }
+          if ($env:GITHUB_TOKEN) { $headers["Authorization"] = "Bearer $env:GITHUB_TOKEN" }
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest" -Headers $headers
           $asset = $release.assets | Where-Object { $_.name -match "^mpv-dev-x86_64-.*\.7z$" -and $_.name -notmatch "v3" } | Select-Object -First 1
-          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile mpv-dev.7z
+          if (-not $asset) { throw "Could not locate mpv-dev x86_64 asset" }
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile mpv-dev.7z -Headers $headers
           7z x mpv-dev.7z -ompv-dev | Out-Null
-          # Generate MSVC import library libmpv.lib from mpv.def if missing
-          if (-not (Test-Path "mpv-dev/libmpv.lib") -and (Test-Path "mpv-dev/mpv.def")) {
-            $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
-            $libExe = Get-ChildItem "$vsPath\VC\Tools\MSVC\*\bin\Hostx64\x64\lib.exe" | Select-Object -First 1 -ExpandProperty FullName
-            & $libExe /def:mpv-dev/mpv.def /machine:x64 /out:mpv-dev/mpv.lib
-          }
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Setup MSVC environment, Configure, Build, and Test
-        shell: cmd
+      - name: Configure, Build, and Test
+        shell: pwsh
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ^
-            -DMPV_INCLUDE_DIR="%CD%\mpv-dev\include" ^
-            -DMPV_LIBRARY="%CD%\mpv-dev\mpv.lib"
+          $ErrorActionPreference = "Stop"
+          $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { throw "Visual Studio C++ toolchain not found" }
+          & "$vsPath\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+
+          & .\packaging\windows\prepare_mpv_lib.ps1 -MpvDir mpv-dev
+
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+            "-DMPV_INCLUDE_DIR=$PWD\mpv-dev\include" `
+            "-DMPV_LIBRARY=$PWD\mpv-dev\mpv.lib"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
           cmake --build build
-          copy /Y mpv-dev\libmpv-2.dll build\
-          set QT_QPA_PLATFORM=offscreen
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $dll = Get-ChildItem -Path mpv-dev -Recurse -Filter "libmpv-*.dll" | Select-Object -First 1
+          Copy-Item $dll.FullName build\
+
+          $env:QT_QPA_PLATFORM = "offscreen"
           ctest --test-dir build --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

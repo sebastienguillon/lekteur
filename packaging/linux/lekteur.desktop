@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Lekteur
+GenericName=Media Player
+Comment=Fast cross-platform video and audio player powered by libmpv
+Exec=lekteur %U
+Icon=lekteur
+Terminal=false
+Categories=AudioVideo;Audio;Video;Player;Qt;
+MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/mpeg;video/ogg;audio/flac;audio/mpeg;audio/mp4;audio/ogg;audio/opus;audio/x-wav;audio/aac;audio/x-aiff;audio/x-mpegurl;application/vnd.apple.mpegurl;
+StartupNotify=true
+StartupWMClass=lekteur

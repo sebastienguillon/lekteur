@@ -38,7 +38,11 @@ if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
 endif()
 
-qt_standard_project_setup(REQUIRES 6.5)
+if(Qt6_VERSION VERSION_GREATER_EQUAL 6.5.0)
+    qt_standard_project_setup(REQUIRES 6.5)
+else()
+    qt_standard_project_setup()
+endif()
 if(COMMAND qt_policy)
     qt_policy(SET QTP0004 NEW)
 endif()
@@ -176,6 +180,20 @@ if(APPLE)
 elseif(WIN32)
     set_target_properties(lekteur PROPERTIES
         WIN32_EXECUTABLE TRUE
+    )
+endif()
+
+include(GNUInstallDirs)
+install(TARGETS lekteur
+    BUNDLE DESTINATION .
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+if(UNIX AND NOT APPLE)
+    install(FILES packaging/linux/lekteur.desktop
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
+    )
+    install(FILES packaging/assets/lekteur.svg
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
     )
 endif()
 

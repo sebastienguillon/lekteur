@@ -113,14 +113,14 @@ private:
 #if defined(Q_OS_LINUX)
         // Pass native X11/Wayland display handle so libmpv can enable zero-copy VA-API hwdec.
         if (qGuiApp) {
-#if QT_CONFIG(xcb)
+#if defined(QT_FEATURE_xcb) && QT_CONFIG(xcb)
             if (auto *x11App = qGuiApp->nativeInterface<QNativeInterface::QX11Application>()) {
                 if (void *display = x11App->display()) {
                     params.push_back({MPV_RENDER_PARAM_X11_DISPLAY, display});
                 }
             }
 #endif
-#if QT_CONFIG(wayland)
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0) && defined(QT_FEATURE_wayland) && QT_CONFIG(wayland)
             if (auto *wlApp = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>()) {
                 if (void *display = wlApp->display()) {
                     params.push_back({MPV_RENDER_PARAM_WL_DISPLAY, display});
