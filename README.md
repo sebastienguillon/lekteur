@@ -8,8 +8,11 @@ Fast, stable, cross-platform (macOS, Linux, Windows) playback-only media player 
 - **`src/VideoSurface.{h,cpp}`** — Isolated graphics-API boundary (~175 lines) rendering `libmpv` frames into Qt Quick via `QQuickFramebufferObject` + OpenGL Render API. Designed to be swapped to `QQuickRhiItem` (Vulkan/Metal/D3D11) when `libmpv`'s non-GL render API lands for native HDR without touching the rest of the app.
 - **`src/PlaylistModel.{h,cpp}`** — Virtualized `QAbstractListModel` with real-time search/filtering synced with `libmpv`'s native playlist.
 - **`src/MediaScanner.{h,cpp}`** — Recursive natural-sorted folder scanning plus `.m3u`/`.m3u8` playlist loading and atomic saving.
-- **`src/AppSettings.{h,cpp}`** — Persists volume, mute, loop mode, window geometry (with off-screen clamping), and LRU per-file resume positions via atomic writes.
+- **`src/AppSettings.{h,cpp}`** — Persists volume, mute, loop mode, ReplayGain, window geometry (with off-screen clamping), and LRU per-file resume positions via atomic writes.
 - **`src/SleepInhibitor.{h,cpp}`** — Prevents display sleep during active video playback (macOS IOKit, Windows `SetThreadExecutionState`, Linux D-Bus `ScreenSaver`), releasing automatically on pause, stop, or audio-only playback.
+- **`src/SingleInstance.{h,cpp}`** — Single-instance local-socket IPC (routes secondary launches to the running window unless `--new-window` is passed; `--append` queues files).
+- **`src/MediaSession.{h,cpp}` / `src/MediaSessionMac.mm`** — System media keys & Now Playing integration (macOS `MediaPlayer.framework`, Linux MPRIS2 D-Bus).
+- **`tests/test_lekteur.cpp`** — Automated Qt Test / CTest suite covering folder/M3U scanning, playlist filtering, settings/resume persistence, single-instance IPC, and engine lifecycle.
 - **`qml/`** — Declarative UI with three adaptive modes:
   - **Windowed Video:** Video viewport + translucent OSD (volume/seek/status/media info) + docked VLC-style control bar (with chapter ticks, hover timestamp/chapter preview, track/subtitle/speed popups, codec/hwdec badge) + collapsible/detachable playlist.
   - **Fullscreen Video:** Edge-to-edge video + auto-hiding dark translucent bottom control bar + translucent OSD + slide-over playlist drawer.
@@ -22,15 +25,24 @@ Fast, stable, cross-platform (macOS, Linux, Windows) playback-only media player 
 brew install cmake ninja pkgconf qtbase qtdeclarative qtshadertools qtsvg mpv
 cmake -B build -G Ninja
 cmake --build build
+ctest --test-dir build --output-on-failure
 ./build/lekteur.app/Contents/MacOS/lekteur [file1 file2 ...]
 ```
 
 ### Linux (Debian / Ubuntu)
 ```bash
-sudo apt install cmake ninja-build pkg-config qt6-base-dev qt6-declarative-dev qml6-module-qtquick-controls qml6-module-qtquick-dialogs libmpv-dev
+sudo apt install cmake ninja-build pkg-config qt6-base-dev qt6-declarative-dev qml6-module-qtquick-controls qml6-module-qtquick-dialogs qml6-module-qt-labs-platform libmpv-dev libdbus-1-dev
 cmake -B build -G Ninja
 cmake --build build
+ctest --test-dir build --output-on-failure
 ./build/lekteur [file1 file2 ...]
+```
+
+### Sanitizer Build (ASan + UBSan)
+```bash
+cmake -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLEKTEUR_ENABLE_SANITIZERS=ON
+cmake --build build-asan
+ctest --test-dir build-asan --output-on-failure
 ```
 
 ### Windows (vcpkg + Qt 6)

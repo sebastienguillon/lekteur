@@ -203,6 +203,35 @@ ApplicationWindow {
         }
     }
 
+    // Native global menu bar on macOS (loaded lazily only on macOS)
+    Loader {
+        active: Qt.platform.os === "osx"
+        sourceComponent: NativeMenuBar {
+            player: root.player
+            isFullscreen: root.isFullscreen
+            playlistOpen: root.playlistOpen
+            playlistDetached: root.playlistDetached
+            miniMode: root.miniMode
+
+            onOpenFilesRequested: {
+                root.addToPlaylistDialog = false
+                fileDialog.open()
+            }
+            onOpenFolderRequested: folderDialog.open()
+            onLoadSubtitleRequested: subtitleDialog.open()
+            onSavePlaylistRequested: savePlaylistDialog.open()
+            onToggleFullscreenRequested: root.toggleFullscreen()
+            onTogglePlaylistRequested: root.playlistOpen = !root.playlistOpen
+            onToggleDetachPlaylistRequested: {
+                if (!root.playlistOpen) {
+                    root.playlistOpen = true
+                }
+                root.playlistDetached = !root.playlistDetached
+            }
+            onToggleMiniModeRequested: root.toggleMiniMode()
+        }
+    }
+
     // Native multi-file picker for media & playlists
     FileDialog {
         id: fileDialog

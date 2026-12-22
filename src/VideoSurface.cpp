@@ -2,12 +2,14 @@
 
 #include <QByteArray>
 #include <QDebug>
+#include <QGuiApplication>
 #include <QMetaObject>
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>
 #include <mpv/render_gl.h>
+#include <vector>
 
 namespace {
 
@@ -103,13 +105,34 @@ private:
             .get_proc_address_ctx = nullptr,
         };
 
-        mpv_render_param params[] = {
-            {MPV_RENDER_PARAM_API_TYPE, const_cast<char *>(MPV_RENDER_API_TYPE_OPENGL)},
-            {MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &glInitParams},
-            {MPV_RENDER_PARAM_INVALID, nullptr},
-        };
+        std::vector<mpv_render_param> params;
+        params.reserve(5);
+        params.push_back({MPV_RENDER_PARAM_API_TYPE, const_cast<char *>(MPV_RENDER_API_TYPE_OPENGL)});
+        params.push_back({MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &glInitParams});
 
-        const int err = mpv_render_context_create(&renderCtx_, mpv_, params);
+#if defined(Q_OS_LINUX)
+        // Pass native X11/Wayland display handle so libmpv can enable zero-copy VA-API hwdec.
+        if (qGuiApp) {
+#if QT_CONFIG(xcb)
+            if (auto *x11App = qGuiApp->nativeInterface<QNativeInterface::QX11Application>()) {
+                if (void *display = x11App->display()) {
+                    params.push_back({MPV_RENDER_PARAM_X11_DISPLAY, display});
+                }
+            }
+#endif
+#if QT_CONFIG(wayland)
+            if (auto *wlApp = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>()) {
+                if (void *display = wlApp->display()) {
+                    params.push_back({MPV_RENDER_PARAM_WL_DISPLAY, display});
+                }
+            }
+#endif
+        }
+#endif
+
+        params.push_back({MPV_RENDER_PARAM_INVALID, nullptr});
+
+        const int err = mpv_render_context_create(&renderCtx_, mpv_, params.data());
         if (err < 0) {
             qWarning() << "Failed to create mpv OpenGL render context:" << mpv_error_string(err);
             renderCtx_ = nullptr;
