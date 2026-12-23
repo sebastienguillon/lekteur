@@ -18,40 +18,80 @@ Fast, stable, cross-platform (macOS, Linux, Windows) playback-only media player 
   - **Fullscreen Video:** Edge-to-edge video + auto-hiding dark translucent bottom control bar + translucent OSD + slide-over playlist drawer.
   - **Audio Mode:** Auto-detected for audio-only tracks with embedded cover art, format/sample-rate badge, ReplayGain toggle, and a compact mini-player mode.
 
-## Building
+## Building & Running
+
+Lekteur uses **CMake + Ninja**. After the initial setup, you only need to re-run `cmake --build build` when source files change — Ninja recompiles only modified files (typically 1–2 seconds). You do **not** need to re-run `cmake -B build -G Ninja` unless you delete `build/` or change CMake options.
 
 ### macOS (Homebrew)
 ```bash
+# 1. One-time dependency install
 brew install cmake ninja pkgconf qtbase qtdeclarative qtshadertools qtsvg mpv
+
+# 2. One-time project configuration
 cmake -B build -G Ninja
+
+# 3. Compile (run this after code or QML changes)
 cmake --build build
+
+# 4. Run automated unit/integration tests
 ctest --test-dir build --output-on-failure
-./build/lekteur.app/Contents/MacOS/lekteur [file1 file2 ...]
+
+# 5. Launch the app (no rebuild needed if nothing changed)
+./build/lekteur.app/Contents/MacOS/lekteur [file_or_folder ...]
+# Or launch as a regular macOS app bundle:
+open build/lekteur.app
 ```
 
 ### Linux (Debian / Ubuntu)
 ```bash
-sudo apt install cmake ninja-build pkg-config qt6-base-dev qt6-declarative-dev qml6-module-qtquick-controls qml6-module-qtquick-dialogs qml6-module-qt-labs-platform libmpv-dev libdbus-1-dev
+# 1. One-time dependency install
+sudo apt install cmake ninja-build pkg-config g++ \
+  qt6-base-dev qt6-declarative-dev \
+  qml6-module-qtquick-controls qml6-module-qtquick-dialogs \
+  qml6-module-qt-labs-platform libmpv-dev libdbus-1-dev
+
+# 2. Configure, build, test, and run
 cmake -B build -G Ninja
 cmake --build build
 ctest --test-dir build --output-on-failure
-./build/lekteur [file1 file2 ...]
+./build/lekteur [file_or_folder ...]
 ```
 
+### Windows (Qt 6 + MSVC)
+Run inside a **Visual Studio Developer PowerShell** (x64):
+```powershell
+# Using vcpkg for libmpv:
+vcpkg install mpv
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+  -DCMAKE_PREFIX_PATH="C:/Qt/6.8.3/msvc2022_64" `
+  -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+cmake --build build
+ctest --test-dir build --output-on-failure
+.\build\lekteur.exe
+```
+*(Alternatively, extract a `mpv-dev-x86_64` archive into `mpv-dev/`, run `.\packaging\windows\prepare_mpv_lib.ps1`, and pass `-DMPV_INCLUDE_DIR="$PWD\mpv-dev\include" -DMPV_LIBRARY="$PWD\mpv-dev\mpv.lib"` as done in [.github/workflows/ci.yml](.github/workflows/ci.yml).)*
+
+### CLI Options
+```bash
+lekteur [options] [files_folders_or_playlists...]
+```
+- `--append` — Append passed files/folders to the running instance's playlist instead of replacing it.
+- `--new-window` — Launch an independent window instead of handing off to an already-running instance.
+- `-v, --version` — Print the CalVer version string (e.g. `Lekteur 2026.12.0-alpha`).
+
 ### Sanitizer Build (ASan + UBSan)
+Useful for catching memory errors and undefined behavior during development (macOS / Linux):
 ```bash
 cmake -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLEKTEUR_ENABLE_SANITIZERS=ON
 cmake --build build-asan
-ctest --test-dir build-asan --output-on-failure
+ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-asan --output-on-failure
 ```
 
-### Windows (vcpkg + Qt 6)
-```powershell
-vcpkg install mpv
-cmake -B build -G Ninja -DCMAKE_PREFIX_PATH="C:/Qt/6.x/msvc2022_64" -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
-cmake --build build
-.\build\lekteur.exe
-```
+### Local Release Packaging
+GitHub Actions builds all three packages automatically when you push a `v*` tag (see [docs/versioning.md](docs/versioning.md)), or you can build a standalone package locally:
+- **macOS (`.dmg`):** `cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build && ./packaging/macos/bundle_dmg.sh`
+- **Linux (`.AppImage`):** `cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build && ./packaging/linux/bundle_appimage.sh`
+- **Windows (`.zip`):** `.\packaging\windows\bundle_zip.ps1 -BuildDir build -MpvDir mpv-dev`
 
 ## Shortcuts
 
