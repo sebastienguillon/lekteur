@@ -19,20 +19,18 @@ if [[ ! -x "$MACDEPLOYQT" ]]; then
     exit 1
 fi
 
-"$MACDEPLOYQT" "$APP_BUNDLE" -qmldir="$ROOT_DIR/qml" -always-overwrite
+HOMEBREW_PREFIX="$(brew --prefix 2>/dev/null || echo "/opt/homebrew")"
 
-if command -v dylibbundler >/dev/null 2>&1; then
-    dylibbundler -od -b \
-        -x "$APP_BUNDLE/Contents/MacOS/lekteur" \
-        -d "$APP_BUNDLE/Contents/Frameworks" \
-        -p "@executable_path/../Frameworks/"
-else
-    echo "Error: dylibbundler not found. Install with: brew install dylibbundler" >&2
-    exit 1
-fi
+# Note: do NOT pass -always-overwrite (causes exponential re-deployment across FFmpeg's dylib graph).
+"$MACDEPLOYQT" "$APP_BUNDLE" \
+    -qmldir="$ROOT_DIR/qml" \
+    -libpath="$HOMEBREW_PREFIX/lib"
 
 # Ad-hoc sign after Mach-O install-name rewrites (required on Apple Silicon).
 codesign --force --deep --sign - "$APP_BUNDLE"
+
+# Sanity-check the standalone bundled executable before creating the DMG.
+"$APP_BUNDLE/Contents/MacOS/lekteur" --version
 
 ln -s /Applications "$STAGE_DIR/Applications"
 

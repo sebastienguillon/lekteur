@@ -56,9 +56,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install Qt 6, libmpv, and dylibbundler
+      - name: Install Qt 6 and libmpv via Homebrew
         run: |
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install cmake ninja pkgconf qtbase qtdeclarative qtshadertools qtsvg mpv dylibbundler
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install cmake ninja pkgconf qtbase qtdeclarative qtshadertools qtsvg mpv
 
       - name: Build and Test
         run: |
