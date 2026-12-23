@@ -160,8 +160,11 @@ jobs:
           $dll = Get-ChildItem -Path mpv-dev -Recurse -Filter "libmpv-*.dll" | Select-Object -First 1
           Copy-Item $dll.FullName build\
 
+          if ($env:QT_ROOT_DIR) {
+            $env:PATH = "$env:QT_ROOT_DIR\bin;$env:PATH"
+          }
           $env:QT_QPA_PLATFORM = "offscreen"
-          ctest --test-dir build --output-on-failure
+          ctest --test-dir build --output-on-failure -V
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           & .\packaging\windows\bundle_zip.ps1 `

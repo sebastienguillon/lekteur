@@ -188,7 +188,11 @@ int main(int argc, char *argv[]) {
         []() { QCoreApplication::exit(EXIT_FAILURE); },
         Qt::QueuedConnection);
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     qmlEngine.loadFromModule(QStringLiteral("Lekteur"), QStringLiteral("Main"));
+#else
+    qmlEngine.load(QUrl(QStringLiteral("qrc:/Lekteur/Main.qml")));
+#endif
 
     if (!initialPaths.isEmpty()) {
         routeIncomingPaths(playerEngine, initialPaths, appendMode);

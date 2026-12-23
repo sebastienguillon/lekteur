@@ -18,6 +18,7 @@
 #include <clocale>
 #include <cmath>
 #include <limits>
+#include <thread>
 
 namespace {
 
@@ -194,19 +195,22 @@ private slots:
         QVERIFY(primary.isListening());
 
         QSignalSpy spy(&primary, &SingleInstance::activationRequested);
-
-        SingleInstance secondary(uniqueServer);
         const QStringList sent = {
             QStringLiteral("/tmp/video_one.mkv"),
             QStringLiteral("/tmp/audio_two.flac"),
         };
 
-        // Run client connect/send cleanly while primary event loop pumps via processEvents.
-        QTimer::singleShot(0, [&]() {
-            QVERIFY(secondary.trySendToRunningInstance(sent, true, 1000));
+        // Run client connect/send on a separate thread (like a real second process)
+        // so the primary server event loop can accept and ACK (required on Windows Named Pipes).
+        bool sendOk = false;
+        std::thread clientThread([&]() {
+            SingleInstance secondary(uniqueServer);
+            sendOk = secondary.trySendToRunningInstance(sent, true, 2000);
         });
 
-        QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 3000);
+        clientThread.join();
+        QVERIFY(sendOk);
         const QList<QVariant> args = spy.takeFirst();
         QCOMPARE(args.at(0).toStringList(), sent);
         QCOMPARE(args.at(1).toBool(), true);
