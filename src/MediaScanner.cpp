@@ -1,12 +1,12 @@
 #include "MediaScanner.h"
 
-#include <QCollator>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QSet>
+#include <QStringView>
 #include <QTextStream>
 #include <QUrl>
 #include <algorithm>
@@ -38,6 +38,67 @@ const QSet<QString> &mediaExtensions() {
 
 bool isNetworkUrl(const QString &input) {
     return input.contains(QStringLiteral("://")) && !input.startsWith(QStringLiteral("file://"), Qt::CaseInsensitive);
+}
+
+// Locale-independent, overflow-safe natural numeric comparator so folder sorting
+// behaves identically on macOS, Windows, and Linux (including POSIX/C locales).
+int naturalCompare(QStringView a, QStringView b) {
+    qsizetype i = 0;
+    qsizetype j = 0;
+    const qsizetype na = a.size();
+    const qsizetype nb = b.size();
+
+    while (i < na && j < nb) {
+        if (a[i].isDigit() && b[j].isDigit()) {
+            const qsizetype aStart = i;
+            const qsizetype bStart = j;
+            while (i < na && a[i] == QLatin1Char('0')) {
+                ++i;
+            }
+            while (j < nb && b[j] == QLatin1Char('0')) {
+                ++j;
+            }
+            const qsizetype aNumStart = i;
+            const qsizetype bNumStart = j;
+            while (i < na && a[i].isDigit()) {
+                ++i;
+            }
+            while (j < nb && b[j].isDigit()) {
+                ++j;
+            }
+
+            const qsizetype aLen = i - aNumStart;
+            const qsizetype bLen = j - bNumStart;
+            if (aLen != bLen) {
+                return aLen < bLen ? -1 : 1;
+            }
+            for (qsizetype k = 0; k < aLen; ++k) {
+                if (a[aNumStart + k] != b[bNumStart + k]) {
+                    return a[aNumStart + k] < b[bNumStart + k] ? -1 : 1;
+                }
+            }
+            const qsizetype aTotal = i - aStart;
+            const qsizetype bTotal = j - bStart;
+            if (aTotal != bTotal) {
+                return aTotal < bTotal ? -1 : 1;
+            }
+        } else {
+            const QChar ca = a[i].toLower();
+            const QChar cb = b[j].toLower();
+            if (ca != cb) {
+                return ca < cb ? -1 : 1;
+            }
+            ++i;
+            ++j;
+        }
+    }
+    if (i < na) {
+        return 1;
+    }
+    if (j < nb) {
+        return -1;
+    }
+    return a.compare(b);
 }
 
 void collectDirectory(const QString &dirPath, QStringList &out, QSet<QString> &visitedDirs) {
@@ -75,11 +136,8 @@ void collectDirectory(const QString &dirPath, QStringList &out, QSet<QString> &v
         }
     }
 
-    QCollator collator;
-    collator.setNumericMode(true);
-    collator.setCaseSensitivity(Qt::CaseInsensitive);
-    std::sort(found.begin(), found.end(), [&](const QString &a, const QString &b) {
-        return collator.compare(a, b) < 0;
+    std::sort(found.begin(), found.end(), [](const QString &a, const QString &b) {
+        return naturalCompare(a, b) < 0;
     });
 
     out.append(found);
