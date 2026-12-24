@@ -107,6 +107,10 @@ set(LEKTEUR_QML_FILES
     qml/AudioView.qml
     qml/TrackMenu.qml
     qml/NativeMenuBar.qml
+    qml/OpenUrlDialog.qml
+    qml/PreferencesDialog.qml
+    qml/ShortcutsOverlay.qml
+    qml/VideoContextMenu.qml
 )
 foreach(qml_file IN LISTS LEKTEUR_QML_FILES)
     get_filename_component(qml_name "${qml_file}" NAME)
@@ -159,8 +163,24 @@ if(LEKTEUR_ENABLE_SANITIZERS AND (CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU"))
     target_link_options(lekteur_core PUBLIC -fsanitize=address,undefined)
 endif()
 
+set(LEKTEUR_APP_SOURCES src/main.cpp)
+if(APPLE)
+    set(LEKTEUR_MAC_ICON "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/lekteur.icns")
+    set_source_files_properties("${LEKTEUR_MAC_ICON}" PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+    list(APPEND LEKTEUR_APP_SOURCES "${LEKTEUR_MAC_ICON}")
+elseif(WIN32)
+    set(LEKTEUR_WIN_ICON "${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/lekteur.ico")
+    set(LEKTEUR_WIN_RC "${CMAKE_CURRENT_BINARY_DIR}/lekteur.rc")
+    configure_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/lekteur.rc.in"
+        "${LEKTEUR_WIN_RC}"
+        @ONLY
+    )
+    list(APPEND LEKTEUR_APP_SOURCES "${LEKTEUR_WIN_RC}")
+endif()
+
 qt_add_executable(lekteur
-    src/main.cpp
+    ${LEKTEUR_APP_SOURCES}
 )
 
 target_link_libraries(lekteur PRIVATE

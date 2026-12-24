@@ -2,6 +2,74 @@
 
 #include <cmath>
 
+#if defined(Q_OS_WIN)
+#include <QAbstractNativeEventFilter>
+#include <QCoreApplication>
+#include <windows.h>
+
+namespace {
+
+class WindowsMediaKeyFilter : public QAbstractNativeEventFilter {
+public:
+    explicit WindowsMediaKeyFilter(PlayerEngine *player)
+        : player_(player) {}
+
+    bool nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result) override {
+        if (!player_ || (eventType != "windows_generic_MSG" && eventType != "windows_dispatcher_MSG")) {
+            return false;
+        }
+        const auto *msg = static_cast<const MSG *>(message);
+        if (!msg || msg->message != WM_APPCOMMAND) {
+            return false;
+        }
+
+        const unsigned int cmd = GET_APPCOMMAND_LPARAM(msg->lParam);
+        switch (cmd) {
+        case APPCOMMAND_MEDIA_PLAY_PAUSE:
+            player_->togglePlayPause();
+            break;
+        case APPCOMMAND_MEDIA_PLAY:
+            if (player_->hasMedia() && player_->paused()) {
+                player_->togglePlayPause();
+            }
+            break;
+        case APPCOMMAND_MEDIA_PAUSE:
+            if (player_->hasMedia() && !player_->paused()) {
+                player_->togglePlayPause();
+            }
+            break;
+        case APPCOMMAND_MEDIA_STOP:
+            player_->stop();
+            break;
+        case APPCOMMAND_MEDIA_NEXTTRACK:
+            player_->next();
+            break;
+        case APPCOMMAND_MEDIA_PREVIOUSTRACK:
+            player_->previous();
+            break;
+        case APPCOMMAND_MEDIA_FAST_FORWARD:
+            player_->seekRelative(10.0);
+            break;
+        case APPCOMMAND_MEDIA_REWIND:
+            player_->seekRelative(-10.0);
+            break;
+        default:
+            return false;
+        }
+
+        if (result) {
+            *result = 1;
+        }
+        return true;
+    }
+
+private:
+    QPointer<PlayerEngine> player_;
+};
+
+} // namespace
+#endif
+
 #if defined(Q_OS_LINUX) && defined(LEKTEUR_HAS_DBUS)
 #include <QCoreApplication>
 #include <QDBusAbstractAdaptor>
@@ -312,6 +380,12 @@ void MediaSession::initPlatform() {
 
     state->registered = true;
     platformState_ = state;
+#elif defined(Q_OS_WIN)
+    if (QCoreApplication *app = QCoreApplication::instance()) {
+        auto *filter = new WindowsMediaKeyFilter(player_);
+        app->installNativeEventFilter(filter);
+        platformState_ = filter;
+    }
 #endif
 }
 
@@ -328,6 +402,16 @@ void MediaSession::shutdownPlatform() {
     }
     delete state->host;
     delete state;
+    platformState_ = nullptr;
+#elif defined(Q_OS_WIN)
+    auto *filter = static_cast<WindowsMediaKeyFilter *>(platformState_);
+    if (!filter) {
+        return;
+    }
+    if (QCoreApplication *app = QCoreApplication::instance()) {
+        app->removeNativeEventFilter(filter);
+    }
+    delete filter;
     platformState_ = nullptr;
 #endif
 }

@@ -36,6 +36,11 @@ class PlayerEngine : public QObject {
     Q_PROPERTY(QString formatBadge READ formatBadge NOTIFY formatInfoChanged)
     Q_PROPERTY(QString audioFormatBadge READ audioFormatBadge NOTIFY formatInfoChanged)
     Q_PROPERTY(QString videoFormatBadge READ videoFormatBadge NOTIFY formatInfoChanged)
+    Q_PROPERTY(double audioDelay READ audioDelay NOTIFY syncChanged)
+    Q_PROPERTY(double subDelay READ subDelay NOTIFY syncChanged)
+    Q_PROPERTY(double subScale READ subScale NOTIFY syncChanged)
+    Q_PROPERTY(QString aspectRatio READ aspectRatio NOTIFY videoTransformChanged)
+    Q_PROPERTY(int videoRotate READ videoRotate NOTIFY videoTransformChanged)
     Q_PROPERTY(QString mediaTitle READ mediaTitle NOTIFY metadataChanged)
     Q_PROPERTY(QString artist READ artist NOTIFY metadataChanged)
     Q_PROPERTY(QString album READ album NOTIFY metadataChanged)
@@ -91,6 +96,11 @@ public:
     QString formatBadge() const { return formatBadge_; }
     QString audioFormatBadge() const { return audioFormatBadge_; }
     QString videoFormatBadge() const { return videoFormatBadge_; }
+    double audioDelay() const { return audioDelay_; }
+    double subDelay() const { return subDelay_; }
+    double subScale() const { return subScale_; }
+    QString aspectRatio() const { return aspectRatio_; }
+    int videoRotate() const { return videoRotate_; }
     QString mediaTitle() const { return mediaTitle_; }
     QString artist() const { return artist_; }
     QString album() const { return album_; }
@@ -108,6 +118,7 @@ public:
     Q_INVOKABLE void openUrls(const QList<QUrl> &urls);
     Q_INVOKABLE void appendUrls(const QList<QUrl> &urls);
     Q_INVOKABLE void openLocalPaths(const QStringList &paths);
+    Q_INVOKABLE void openStreamUrl(const QString &rawUrl, bool append = false);
     Q_INVOKABLE void addSubtitleUrls(const QList<QUrl> &urls);
     Q_INVOKABLE bool isSubtitleUrl(const QUrl &url) const;
 
@@ -148,6 +159,22 @@ public:
     Q_INVOKABLE void seekToChapter(int index);
     Q_INVOKABLE QString chapterTitleAt(double seconds) const;
 
+    Q_INVOKABLE void frameStep();
+    Q_INVOKABLE void frameBackStep();
+    Q_INVOKABLE void takeScreenshot();
+
+    Q_INVOKABLE void adjustAudioDelay(double deltaSeconds);
+    Q_INVOKABLE void resetAudioDelay();
+    Q_INVOKABLE void adjustSubDelay(double deltaSeconds);
+    Q_INVOKABLE void resetSubDelay();
+    Q_INVOKABLE void adjustSubScale(double delta);
+    Q_INVOKABLE void resetSubScale();
+
+    Q_INVOKABLE void setAspectRatio(const QString &ratio);
+    Q_INVOKABLE void cycleAspectRatio();
+    Q_INVOKABLE void setVideoRotate(int degrees);
+    Q_INVOKABLE void rotateVideo(int deltaDegrees = 90);
+
     Q_INVOKABLE QString formatTime(double seconds) const;
 
 signals:
@@ -164,6 +191,8 @@ signals:
     void shuffleChanged();
     void sleepInhibitedChanged();
     void formatInfoChanged();
+    void syncChanged();
+    void videoTransformChanged();
     void metadataChanged();
     void playlistPosChanged();
     void tracksChanged();
@@ -192,6 +221,7 @@ private:
     void applyResumeForLoadedFile();
     void applyLoopModeToMpv();
     void applyReplayGainToMpv();
+    void applyPreferencesToMpv();
 
     QPointer<AppSettings> settings_;
     mpv_handle *mpv_ = nullptr;
@@ -231,6 +261,11 @@ private:
     QString videoFormatBadge_;
     QString audioFormatBadge_;
     QString formatBadge_;
+    double audioDelay_ = 0.0;
+    double subDelay_ = 0.0;
+    double subScale_ = 1.0;
+    QString aspectRatio_ = QStringLiteral("auto");
+    int videoRotate_ = 0;
 
     QString currentPath_;
     QString mediaTitle_;

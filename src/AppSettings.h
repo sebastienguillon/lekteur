@@ -5,6 +5,8 @@
 #include <QRect>
 #include <QSettings>
 #include <QString>
+#include <QStringList>
+#include <QUrl>
 #include <QtQml/qqmlregistration.h>
 #include <cstdint>
 
@@ -13,6 +15,7 @@ class AppSettings : public QObject {
     QML_ELEMENT
     QML_UNCREATABLE("Provided by application entry point")
 
+    Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
     Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY mutedChanged)
     Q_PROPERTY(int loopMode READ loopMode WRITE setLoopMode NOTIFY loopModeChanged)
@@ -20,6 +23,11 @@ class AppSettings : public QObject {
     Q_PROPERTY(bool playlistOpen READ playlistOpen WRITE setPlaylistOpen NOTIFY playlistOpenChanged)
     Q_PROPERTY(bool playlistDetached READ playlistDetached WRITE setPlaylistDetached NOTIFY playlistDetachedChanged)
     Q_PROPERTY(bool resumeEnabled READ resumeEnabled WRITE setResumeEnabled NOTIFY resumeEnabledChanged)
+    Q_PROPERTY(bool hwdecEnabled READ hwdecEnabled WRITE setHwdecEnabled NOTIFY hwdecEnabledChanged)
+    Q_PROPERTY(QString preferredAudioLang READ preferredAudioLang WRITE setPreferredAudioLang NOTIFY preferredAudioLangChanged)
+    Q_PROPERTY(QString preferredSubLang READ preferredSubLang WRITE setPreferredSubLang NOTIFY preferredSubLangChanged)
+    Q_PROPERTY(QString screenshotDirectory READ screenshotDirectory WRITE setScreenshotDirectory NOTIFY screenshotDirectoryChanged)
+    Q_PROPERTY(QStringList recentFiles READ recentFiles NOTIFY recentFilesChanged)
     Q_PROPERTY(int windowWidth READ windowWidth NOTIFY windowGeometryChanged)
     Q_PROPERTY(int windowHeight READ windowHeight NOTIFY windowGeometryChanged)
     Q_PROPERTY(int windowX READ windowX NOTIFY windowGeometryChanged)
@@ -29,6 +37,8 @@ class AppSettings : public QObject {
 public:
     explicit AppSettings(QObject *parent = nullptr);
     ~AppSettings() override;
+
+    QString appVersion() const;
 
     double volume() const { return volume_; }
     void setVolume(double v);
@@ -50,6 +60,25 @@ public:
 
     bool resumeEnabled() const { return resumeEnabled_; }
     void setResumeEnabled(bool enabled);
+
+    bool hwdecEnabled() const { return hwdecEnabled_; }
+    void setHwdecEnabled(bool enabled);
+
+    QString preferredAudioLang() const { return preferredAudioLang_; }
+    void setPreferredAudioLang(const QString &langs);
+
+    QString preferredSubLang() const { return preferredSubLang_; }
+    void setPreferredSubLang(const QString &langs);
+
+    QString screenshotDirectory() const { return screenshotDirectory_; }
+    void setScreenshotDirectory(const QString &dir);
+    Q_INVOKABLE void setScreenshotDirectoryFromUrl(const QUrl &url);
+
+    QStringList recentFiles() const { return recentFiles_; }
+    Q_INVOKABLE void addRecentFile(const QString &path);
+    Q_INVOKABLE void clearRecentFiles();
+    Q_INVOKABLE void clearResumeHistory();
+    Q_INVOKABLE QString displayNameForPath(const QString &path) const;
 
     int windowWidth() const { return windowWidth_; }
     int windowHeight() const { return windowHeight_; }
@@ -73,6 +102,11 @@ signals:
     void playlistOpenChanged();
     void playlistDetachedChanged();
     void resumeEnabledChanged();
+    void hwdecEnabledChanged();
+    void preferredAudioLangChanged();
+    void preferredSubLangChanged();
+    void screenshotDirectoryChanged();
+    void recentFilesChanged();
     void windowGeometryChanged();
 
 private:
@@ -94,6 +128,11 @@ private:
     bool playlistOpen_ = false;
     bool playlistDetached_ = false;
     bool resumeEnabled_ = true;
+    bool hwdecEnabled_ = true;
+    QString preferredAudioLang_;
+    QString preferredSubLang_;
+    QString screenshotDirectory_;
+    QStringList recentFiles_;
 
     int windowWidth_ = 1120;
     int windowHeight_ = 680;

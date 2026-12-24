@@ -9,7 +9,7 @@
 // Bridges Lekteur playback state and controls to the host OS media session:
 // - macOS: MediaPlayer.framework (MPNowPlayingInfoCenter + MPRemoteCommandCenter)
 // - Linux: MPRIS2 over session D-Bus (org.mpris.MediaPlayer2.lekteur)
-// - Windows: clean no-op hook (ready for future SMTC integration)
+// - Windows: WM_APPCOMMAND hardware media key handler via QAbstractNativeEventFilter
 class MediaSession : public QObject {
     Q_OBJECT
 

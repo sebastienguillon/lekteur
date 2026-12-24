@@ -11,7 +11,7 @@ Fast, stable, cross-platform (macOS, Linux, Windows) playback-only media player 
 - **`src/AppSettings.{h,cpp}`** — Persists volume, mute, loop mode, ReplayGain, window geometry (with off-screen clamping), and LRU per-file resume positions via atomic writes.
 - **`src/SleepInhibitor.{h,cpp}`** — Prevents display sleep during active video playback (macOS IOKit, Windows `SetThreadExecutionState`, Linux D-Bus `ScreenSaver`), releasing automatically on pause, stop, or audio-only playback.
 - **`src/SingleInstance.{h,cpp}`** — Single-instance local-socket IPC (routes secondary launches to the running window unless `--new-window` is passed; `--append` queues files).
-- **`src/MediaSession.{h,cpp}` / `src/MediaSessionMac.mm`** — System media keys & Now Playing integration (macOS `MediaPlayer.framework`, Linux MPRIS2 D-Bus).
+- **`src/MediaSession.{h,cpp}` / `src/MediaSessionMac.mm`** — System media keys & Now Playing integration (macOS `MediaPlayer.framework`, Linux MPRIS2 D-Bus, Windows `WM_APPCOMMAND` media keys).
 - **`tests/test_lekteur.cpp`** — Automated Qt Test / CTest suite covering folder/M3U scanning, playlist filtering, settings/resume persistence, single-instance IPC, and engine lifecycle.
 - **`qml/`** — Declarative UI with three adaptive modes:
   - **Windowed Video:** Video viewport + translucent OSD (volume/seek/status/media info) + docked VLC-style control bar (with chapter ticks, hover timestamp/chapter preview, track/subtitle/speed popups, codec/hwdec badge) + collapsible/detachable playlist.
@@ -100,6 +100,7 @@ GitHub Actions builds all three packages automatically when you push a `v*` tag 
 | `Space` | Play / Pause |
 | `F` / Double-click | Toggle Fullscreen (`Esc` exits) |
 | `Left` / `Right` | Seek -5s / +5s (`Shift` for ±30s) |
+| `,` / `.` | Previous / Next video frame |
 | `Up` / `Down` / Scroll | Volume ±5% (shows translucent OSD) |
 | `M` | Mute / Unmute |
 | `Shift+M` | Toggle compact Audio Mini-Player |
@@ -109,10 +110,19 @@ GitHub Actions builds all three packages automatically when you push a `v*` tag 
 | `R` | Cycle loop mode (Off / Track / Playlist) |
 | `S` | Toggle shuffle |
 | `A` / `V` | Cycle audio / subtitle tracks |
+| `Z` / `X` (`Alt+Z`) | Subtitle delay -100ms / +100ms (Reset) |
+| `Alt+Up` / `Alt+Down` | Subtitle size +10% / -10% |
+| `Ctrl+Left` / `Ctrl+Right` | Audio delay -50ms / +50ms |
+| `Shift+A` / `Shift+R` | Cycle Aspect Ratio / Rotate video 90° |
+| `Shift+S` | Take PNG screenshot |
 | `PgUp` / `PgDown` | Previous / Next chapter |
 | `L` | Toggle Playlist (docked sidebar or pop-out window) |
 | `N` / `P` | Next / Previous track |
-| `O` / `Cmd+O` | Open files or playlists (`Shift+O` to open a folder) |
+| `O` / `Shift+O` | Open files (`Cmd/Ctrl+O`) / Open folder |
+| `Cmd+U` / `Ctrl+U` | Open Network Stream URL |
+| `Cmd+,` / `Ctrl+,` | Open Preferences |
+| `?` | Toggle Keyboard Shortcuts overlay |
+| Right-click | Context menu (tracks, video, sync, chapters, preferences) |
 
 ## Versioning
 

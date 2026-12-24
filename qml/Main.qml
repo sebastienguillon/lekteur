@@ -30,11 +30,13 @@ ApplicationWindow {
     property bool geometryReady: false
 
     readonly property bool dockedPlaylistVisible: playlistOpen && !playlistDetached && !miniMode
-    readonly property bool shortcutsEnabled: !(activeFocusItem instanceof TextInput)
+    readonly property bool modalOpen: openUrlDialog.opened || preferencesDialog.opened || shortcutsOverlay.opened
+    readonly property bool shortcutsEnabled: !modalOpen && !(activeFocusItem instanceof TextInput)
     readonly property bool controlsShown: !fullscreenOverlayActive
         || fsPointerActive
         || controlBar.hovered
         || controlBar.anyMenuOpen
+        || videoContextMenu.opened
         || dockedPlaylistVisible
         || player.paused
         || !player.hasMedia
@@ -196,6 +198,7 @@ ApplicationWindow {
             if (root.fullscreenOverlayActive
                 && !controlBar.hovered
                 && !controlBar.anyMenuOpen
+                && !videoContextMenu.opened
                 && !root.dockedPlaylistVisible
                 && !root.player.paused) {
                 root.fsPointerActive = false
@@ -208,6 +211,7 @@ ApplicationWindow {
         active: Qt.platform.os === "osx"
         sourceComponent: NativeMenuBar {
             player: root.player
+            appSettings: root.appSettings
             isFullscreen: root.isFullscreen
             playlistOpen: root.playlistOpen
             playlistDetached: root.playlistDetached
@@ -218,6 +222,7 @@ ApplicationWindow {
                 fileDialog.open()
             }
             onOpenFolderRequested: folderDialog.open()
+            onOpenUrlRequested: openUrlDialog.open()
             onLoadSubtitleRequested: subtitleDialog.open()
             onSavePlaylistRequested: savePlaylistDialog.open()
             onToggleFullscreenRequested: root.toggleFullscreen()
@@ -229,7 +234,48 @@ ApplicationWindow {
                 root.playlistDetached = !root.playlistDetached
             }
             onToggleMiniModeRequested: root.toggleMiniMode()
+            onOpenPreferencesRequested: preferencesDialog.open()
+            onOpenShortcutsRequested: shortcutsOverlay.open()
         }
+    }
+
+    // Modal dialogs & overlays
+    OpenUrlDialog {
+        id: openUrlDialog
+        onUrlSubmitted: function(url, append) {
+            root.player.openStreamUrl(url, append)
+        }
+    }
+
+    PreferencesDialog {
+        id: preferencesDialog
+        objectName: "preferencesDialog"
+        appSettings: root.appSettings
+        player: root.player
+    }
+
+    ShortcutsOverlay {
+        id: shortcutsOverlay
+        objectName: "shortcutsOverlay"
+    }
+
+    VideoContextMenu {
+        id: videoContextMenu
+        player: root.player
+        isFullscreen: root.isFullscreen
+        playlistOpen: root.playlistOpen
+
+        onOpenFilesRequested: {
+            root.addToPlaylistDialog = false
+            fileDialog.open()
+        }
+        onOpenFolderRequested: folderDialog.open()
+        onOpenUrlRequested: openUrlDialog.open()
+        onLoadSubtitleRequested: subtitleDialog.open()
+        onToggleFullscreenRequested: root.toggleFullscreen()
+        onTogglePlaylistRequested: root.playlistOpen = !root.playlistOpen
+        onOpenPreferencesRequested: preferencesDialog.open()
+        onOpenShortcutsRequested: shortcutsOverlay.open()
     }
 
     // Native multi-file picker for media & playlists
@@ -480,10 +526,94 @@ ApplicationWindow {
                         verticalAlignment: Text.AlignVCenter
                     }
                 }
+
+                Button {
+                    text: "Open URL..."
+                    focusPolicy: Qt.NoFocus
+                    implicitHeight: 36
+                    onClicked: openUrlDialog.open()
+                    background: Rectangle {
+                        radius: 8
+                        color: parent.down ? Qt.rgba(1, 1, 1, 0.16)
+                             : parent.hovered ? Qt.rgba(1, 1, 1, 0.11)
+                             : Qt.rgba(1, 1, 1, 0.06)
+                        border.color: Qt.rgba(1, 1, 1, 0.12)
+                        border.width: 1
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#DCE3EE"
+                        font.pixelSize: 13
+                        font.weight: Font.Medium
+                        leftPadding: 16
+                        rightPadding: 16
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+            }
+
+            // Recent Files quick-reopen list
+            ColumnLayout {
+                visible: root.appSettings.recentFiles.length > 0
+                Layout.alignment: Qt.AlignHCenter
+                Layout.topMargin: 12
+                Layout.preferredWidth: Math.min(440, stage.width - 64)
+                spacing: 4
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        text: "RECENT"
+                        color: "#657084"
+                        font.pixelSize: 10
+                        font.letterSpacing: 1.5
+                        font.weight: Font.DemiBold
+                    }
+                    Item { Layout.fillWidth: true }
+                    Text {
+                        text: "Clear"
+                        color: clearRecentHover.hovered ? "#9BB8EE" : "#657084"
+                        font.pixelSize: 11
+                        HoverHandler { id: clearRecentHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.appSettings.clearRecentFiles()
+                        }
+                    }
+                }
+
+                Repeater {
+                    model: root.appSettings.recentFiles.slice(0, 5)
+                    delegate: Rectangle {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        implicitHeight: 30
+                        radius: 6
+                        color: recentRowHover.hovered ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.03)
+                        HoverHandler { id: recentRowHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.player.openLocalPaths([modelData])
+                        }
+                        Text {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            verticalAlignment: Text.AlignVCenter
+                            text: root.appSettings.displayNameForPath(modelData)
+                            color: recentRowHover.hovered ? "#F0F4FA" : "#B4BECE"
+                            font.pixelSize: 12
+                            elide: Text.ElideMiddle
+                        }
+                    }
+                }
             }
 
             Text {
-                text: "Space: Play/Pause  •  F: Fullscreen  •  I: Media Info  •  L: Playlist"
+                text: "Space: Play/Pause  •  F: Fullscreen  •  ?: Shortcuts  •  Right-click for menu"
                 color: "#5D6676"
                 font.pixelSize: 11
                 Layout.alignment: Qt.AlignHCenter
@@ -491,16 +621,33 @@ ApplicationWindow {
             }
         }
 
-        // Stage pointer / double-click / fullscreen cursor auto-hide (Video Mode)
+        // Stage pointer / double-click / right-click context menu / fullscreen cursor auto-hide
         MouseArea {
             anchors.fill: parent
             enabled: root.player.hasMedia && !root.player.isAudioOnly
             hoverEnabled: true
-            acceptedButtons: Qt.LeftButton
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: (root.fullscreenOverlayActive && !root.controlsShown) ? Qt.BlankCursor : Qt.ArrowCursor
 
             onPositionChanged: root.revealFullscreenOverlay()
-            onDoubleClicked: root.toggleFullscreen()
+            onDoubleClicked: function(mouse) {
+                if (mouse.button === Qt.LeftButton) {
+                    root.toggleFullscreen()
+                }
+            }
+            onClicked: function(mouse) {
+                if (mouse.button === Qt.RightButton) {
+                    root.revealFullscreenOverlay()
+                    videoContextMenu.popup()
+                }
+            }
+        }
+
+        // Right-click context menu when idle or in Audio Mode (never swallows left clicks on buttons)
+        TapHandler {
+            enabled: !root.player.hasMedia || root.player.isAudioOnly
+            acceptedButtons: Qt.RightButton
+            onTapped: videoContextMenu.popup()
         }
 
         // Scroll-wheel volume in both Video and Audio modes (never blocks AudioView buttons)
@@ -517,12 +664,11 @@ ApplicationWindow {
         // Top-right in video mode (clear of subtitles); bottom-right in audio mode (clear of RG/Mini toolbar).
         OsdOverlay {
             id: osdOverlay
-            anchors.top: root.player.isAudioOnly ? undefined : parent.top
-            anchors.bottom: root.player.isAudioOnly ? parent.bottom : undefined
             anchors.right: parent.right
-            anchors.topMargin: 20
-            anchors.bottomMargin: root.miniMode ? 8 : 16
             anchors.rightMargin: root.miniMode ? 10 : 20
+            y: root.player.isAudioOnly
+                ? (parent.height - height - (root.miniMode ? 8 : 16))
+                : 20
             z: 20
         }
     }
@@ -646,6 +792,18 @@ ApplicationWindow {
     Shortcut { sequence: "Shift+M"; enabled: root.shortcutsEnabled; onActivated: root.toggleMiniMode() }
     Shortcut { sequence: "G"; enabled: root.shortcutsEnabled; onActivated: root.player.cycleReplayGainMode() }
     Shortcut { sequence: "I"; enabled: root.shortcutsEnabled; onActivated: root.player.showMediaInfo() }
+    Shortcut { sequence: "."; enabled: root.shortcutsEnabled; onActivated: root.player.frameStep() }
+    Shortcut { sequence: ","; enabled: root.shortcutsEnabled; onActivated: root.player.frameBackStep() }
+    Shortcut { sequence: "Shift+S"; enabled: root.shortcutsEnabled; onActivated: root.player.takeScreenshot() }
+    Shortcut { sequence: "Shift+A"; enabled: root.shortcutsEnabled; onActivated: root.player.cycleAspectRatio() }
+    Shortcut { sequence: "Shift+R"; enabled: root.shortcutsEnabled; onActivated: root.player.rotateVideo(90) }
+    Shortcut { sequence: "Z"; enabled: root.shortcutsEnabled; onActivated: root.player.adjustSubDelay(-0.1) }
+    Shortcut { sequence: "X"; enabled: root.shortcutsEnabled; onActivated: root.player.adjustSubDelay(0.1) }
+    Shortcut { sequence: "Alt+Z"; enabled: root.shortcutsEnabled; onActivated: root.player.resetSubDelay() }
+    Shortcut { sequence: "Alt+Up"; enabled: root.shortcutsEnabled; onActivated: root.player.adjustSubScale(0.1) }
+    Shortcut { sequence: "Alt+Down"; enabled: root.shortcutsEnabled; onActivated: root.player.adjustSubScale(-0.1) }
+    Shortcut { sequence: "Ctrl+Left"; enabled: root.shortcutsEnabled; onActivated: root.player.adjustAudioDelay(-0.05) }
+    Shortcut { sequence: "Ctrl+Right"; enabled: root.shortcutsEnabled; onActivated: root.player.adjustAudioDelay(0.05) }
     Shortcut { sequence: "["; enabled: root.shortcutsEnabled; onActivated: root.player.stepSpeed(-1) }
     Shortcut { sequence: "]"; enabled: root.shortcutsEnabled; onActivated: root.player.stepSpeed(1) }
     Shortcut { sequence: "Backspace"; enabled: root.shortcutsEnabled; onActivated: root.player.resetSpeed() }
@@ -670,6 +828,32 @@ ApplicationWindow {
         sequence: "Shift+O"
         enabled: root.shortcutsEnabled
         onActivated: folderDialog.open()
+    }
+    Shortcut {
+        sequence: "Ctrl+U"
+        enabled: !root.modalOpen
+        onActivated: openUrlDialog.open()
+    }
+    Shortcut {
+        sequences: [StandardKey.Preferences, "Ctrl+,"]
+        onActivated: {
+            if (preferencesDialog.opened) {
+                preferencesDialog.close()
+            } else {
+                preferencesDialog.open()
+            }
+        }
+    }
+    Shortcut {
+        sequence: "?"
+        enabled: !(root.activeFocusItem instanceof TextInput)
+        onActivated: {
+            if (shortcutsOverlay.opened) {
+                shortcutsOverlay.close()
+            } else {
+                shortcutsOverlay.open()
+            }
+        }
     }
     Shortcut {
         sequences: [StandardKey.Open]

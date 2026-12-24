@@ -154,6 +154,21 @@ private slots:
             s.setLoopMode(2);
             s.setReplayGainMode(1);
             s.setPlaylistDetached(true);
+            s.setHwdecEnabled(false);
+            s.setPreferredAudioLang(QStringLiteral("eng,en"));
+            s.setPreferredSubLang(QStringLiteral("fre,fr"));
+            s.setScreenshotDirectory(mediaDir.path());
+
+            // Recent files MRU ordering, deduplication, and cap at 10
+            s.clearRecentFiles();
+            for (int i = 1; i <= 12; ++i) {
+                s.addRecentFile(QStringLiteral("https://example.org/stream_%1.m3u8").arg(i));
+            }
+            s.addRecentFile(QStringLiteral("https://example.org/stream_5.m3u8"));
+            QCOMPARE(s.recentFiles().size(), 10);
+            QCOMPARE(s.recentFiles().first(), QStringLiteral("https://example.org/stream_5.m3u8"));
+            QCOMPARE(s.displayNameForPath(moviePath), QStringLiteral("movie.mkv"));
+            QCOMPARE(s.displayNameForPath(QStringLiteral("https://example.org/live.m3u8")), QStringLiteral("https://example.org/live.m3u8"));
 
             // Short clip (< 30s) ignored
             s.saveResumePosition(moviePath, 10.0, 20.0);
@@ -177,11 +192,20 @@ private slots:
             QCOMPARE(s2.loopMode(), 2);
             QCOMPARE(s2.replayGainMode(), 1);
             QCOMPARE(s2.playlistDetached(), true);
+            QCOMPARE(s2.hwdecEnabled(), false);
+            QCOMPARE(s2.preferredAudioLang(), QStringLiteral("eng,en"));
+            QCOMPARE(s2.preferredSubLang(), QStringLiteral("fre,fr"));
+            QCOMPARE(s2.screenshotDirectory(), mediaDir.path());
+            QCOMPARE(s2.recentFiles().size(), 10);
+            QCOMPARE(s2.recentFiles().first(), QStringLiteral("https://example.org/stream_5.m3u8"));
             QCOMPARE(s2.resumePositionFor(moviePath), 185.5);
 
             // Near end clears saved position
             s2.saveResumePosition(moviePath, 590.0, 600.0);
             QCOMPARE(s2.resumePositionFor(moviePath), 0.0);
+            s2.clearRecentFiles();
+            QCOMPARE(s2.recentFiles().size(), 0);
+            s2.setHwdecEnabled(true);
             s2.flush();
         }
     }
@@ -244,6 +268,24 @@ private slots:
         QCOMPARE(engine.replayGainMode(), static_cast<int>(PlayerEngine::ReplayGainOff));
         engine.cycleReplayGainMode();
         QCOMPARE(engine.replayGainMode(), static_cast<int>(PlayerEngine::ReplayGainTrack));
+
+        // Phase 4 video transforms & subtitle scale
+        QCOMPARE(engine.aspectRatio(), QStringLiteral("auto"));
+        engine.cycleAspectRatio();
+        QCOMPARE(engine.aspectRatio(), QStringLiteral("16:9"));
+        engine.setAspectRatio(QStringLiteral("auto"));
+        QCOMPARE(engine.aspectRatio(), QStringLiteral("auto"));
+
+        QCOMPARE(engine.videoRotate(), 0);
+        engine.rotateVideo(90);
+        QCOMPARE(engine.videoRotate(), 90);
+        engine.rotateVideo(270);
+        QCOMPARE(engine.videoRotate(), 0);
+
+        engine.adjustSubScale(0.2);
+        QVERIFY(std::abs(engine.subScale() - 1.2) < 0.01);
+        engine.resetSubScale();
+        QVERIFY(std::abs(engine.subScale() - 1.0) < 0.01);
 
         session.syncNowPlaying();
     }

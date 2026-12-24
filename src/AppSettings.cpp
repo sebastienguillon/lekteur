@@ -16,10 +16,15 @@
 
 namespace {
 constexpr int kMaxResumeEntries = 500;
+constexpr int kMaxRecentFiles = 10;
 constexpr double kMinResumeDurationSec = 30.0;
 constexpr double kMinResumePosSec = 5.0;
 constexpr double kMinRemainingSec = 15.0;
 } // namespace
+
+QString AppSettings::appVersion() const {
+    return QStringLiteral(LEKTEUR_VERSION_STRING);
+}
 
 AppSettings::AppSettings(QObject *parent)
     : QObject(parent) {
@@ -30,6 +35,19 @@ AppSettings::AppSettings(QObject *parent)
     playlistOpen_ = settings_.value(QStringLiteral("ui/playlistOpen"), false).toBool();
     playlistDetached_ = settings_.value(QStringLiteral("ui/playlistDetached"), false).toBool();
     resumeEnabled_ = settings_.value(QStringLiteral("playback/resumeEnabled"), true).toBool();
+    hwdecEnabled_ = settings_.value(QStringLiteral("playback/hwdecEnabled"), true).toBool();
+    preferredAudioLang_ = settings_.value(QStringLiteral("playback/preferredAudioLang"), QString{}).toString().trimmed();
+    preferredSubLang_ = settings_.value(QStringLiteral("playback/preferredSubLang"), QString{}).toString().trimmed();
+
+    QString defaultScreenshots = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    if (defaultScreenshots.isEmpty()) {
+        defaultScreenshots = QDir::homePath();
+    }
+    screenshotDirectory_ = settings_.value(QStringLiteral("playback/screenshotDirectory"), defaultScreenshots).toString();
+    recentFiles_ = settings_.value(QStringLiteral("ui/recentFiles")).toStringList();
+    if (recentFiles_.size() > kMaxRecentFiles) {
+        recentFiles_ = recentFiles_.mid(0, kMaxRecentFiles);
+    }
 
     windowWidth_ = std::clamp(settings_.value(QStringLiteral("window/width"), 1120).toInt(), 640, 7680);
     windowHeight_ = std::clamp(settings_.value(QStringLiteral("window/height"), 680).toInt(), 420, 4320);
@@ -122,6 +140,95 @@ void AppSettings::setResumeEnabled(bool enabled) {
     resumeEnabled_ = enabled;
     settings_.setValue(QStringLiteral("playback/resumeEnabled"), resumeEnabled_);
     emit resumeEnabledChanged();
+}
+
+void AppSettings::setHwdecEnabled(bool enabled) {
+    if (hwdecEnabled_ == enabled) {
+        return;
+    }
+    hwdecEnabled_ = enabled;
+    settings_.setValue(QStringLiteral("playback/hwdecEnabled"), hwdecEnabled_);
+    emit hwdecEnabledChanged();
+}
+
+void AppSettings::setPreferredAudioLang(const QString &langs) {
+    const QString clean = langs.trimmed();
+    if (preferredAudioLang_ == clean) {
+        return;
+    }
+    preferredAudioLang_ = clean;
+    settings_.setValue(QStringLiteral("playback/preferredAudioLang"), preferredAudioLang_);
+    emit preferredAudioLangChanged();
+}
+
+void AppSettings::setPreferredSubLang(const QString &langs) {
+    const QString clean = langs.trimmed();
+    if (preferredSubLang_ == clean) {
+        return;
+    }
+    preferredSubLang_ = clean;
+    settings_.setValue(QStringLiteral("playback/preferredSubLang"), preferredSubLang_);
+    emit preferredSubLangChanged();
+}
+
+void AppSettings::setScreenshotDirectory(const QString &dir) {
+    const QString clean = dir.trimmed();
+    if (clean.isEmpty() || screenshotDirectory_ == clean) {
+        return;
+    }
+    screenshotDirectory_ = clean;
+    settings_.setValue(QStringLiteral("playback/screenshotDirectory"), screenshotDirectory_);
+    emit screenshotDirectoryChanged();
+}
+
+void AppSettings::setScreenshotDirectoryFromUrl(const QUrl &url) {
+    const QString local = url.isLocalFile() ? url.toLocalFile() : url.toString();
+    setScreenshotDirectory(local);
+}
+
+void AppSettings::addRecentFile(const QString &path) {
+    const QString clean = path.trimmed();
+    if (clean.isEmpty()) {
+        return;
+    }
+    const QString normalized = clean.contains(QStringLiteral("://"))
+        ? clean
+        : canonicalKey(clean);
+    if (normalized.isEmpty()) {
+        return;
+    }
+    recentFiles_.removeAll(normalized);
+    recentFiles_.prepend(normalized);
+    while (recentFiles_.size() > kMaxRecentFiles) {
+        recentFiles_.removeLast();
+    }
+    settings_.setValue(QStringLiteral("ui/recentFiles"), recentFiles_);
+    emit recentFilesChanged();
+}
+
+void AppSettings::clearRecentFiles() {
+    if (recentFiles_.isEmpty()) {
+        return;
+    }
+    recentFiles_.clear();
+    settings_.setValue(QStringLiteral("ui/recentFiles"), recentFiles_);
+    emit recentFilesChanged();
+}
+
+void AppSettings::clearResumeHistory() {
+    if (!resumeEntries_.isEmpty()) {
+        resumeEntries_.clear();
+        resumeDirty_ = true;
+    }
+    flush();
+}
+
+QString AppSettings::displayNameForPath(const QString &path) const {
+    if (path.contains(QStringLiteral("://"))) {
+        return path;
+    }
+    const QString name = QFileInfo(path).fileName();
+    return name.isEmpty() ? path : name;
 }
 
 void AppSettings::saveWindowGeometry(int x, int y, int width, int height) {

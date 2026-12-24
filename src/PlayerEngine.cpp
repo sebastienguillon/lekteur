@@ -3,6 +3,7 @@
 #include "MediaScanner.h"
 
 #include <QDebug>
+#include <QDir>
 #include <QFileInfo>
 #include <QMetaObject>
 #include <QSet>
@@ -41,6 +42,9 @@ enum PropertyId : uint64_t {
     PropAudioCodecName,
     PropAudioParams,
     PropAudioBitrate,
+    PropAudioDelay,
+    PropSubDelay,
+    PropSubScale,
 };
 
 constexpr std::array<double, 11> kSpeedSteps = {
@@ -227,6 +231,8 @@ PlayerEngine::PlayerEngine(AppSettings *settings, QObject *parent)
     mpv_set_option_string(mpv_, "input-vo-keyboard", "no");
     mpv_set_option_string(mpv_, "volume-max", "130");
     mpv_set_option_string(mpv_, "audio-client-name", "Lekteur");
+    mpv_set_option_string(mpv_, "screenshot-format", "png");
+    mpv_set_option_string(mpv_, "screenshot-template", "lekteur-%F-%wH-%wM-%wS");
     mpv_set_option_string(mpv_, "volume", QByteArray::number(volume_, 'f', 1).constData());
     mpv_set_option_string(mpv_, "mute", muted_ ? "yes" : "no");
 
@@ -238,6 +244,14 @@ PlayerEngine::PlayerEngine(AppSettings *settings, QObject *parent)
 
     applyLoopModeToMpv();
     applyReplayGainToMpv();
+    applyPreferencesToMpv();
+
+    if (settings_) {
+        connect(settings_, &AppSettings::hwdecEnabledChanged, this, &PlayerEngine::applyPreferencesToMpv);
+        connect(settings_, &AppSettings::preferredAudioLangChanged, this, &PlayerEngine::applyPreferencesToMpv);
+        connect(settings_, &AppSettings::preferredSubLangChanged, this, &PlayerEngine::applyPreferencesToMpv);
+        connect(settings_, &AppSettings::screenshotDirectoryChanged, this, &PlayerEngine::applyPreferencesToMpv);
+    }
 
     mpv_observe_property(mpv_, PropPause, "pause", MPV_FORMAT_FLAG);
     mpv_observe_property(mpv_, PropTimePos, "time-pos", MPV_FORMAT_DOUBLE);
@@ -263,6 +277,9 @@ PlayerEngine::PlayerEngine(AppSettings *settings, QObject *parent)
     mpv_observe_property(mpv_, PropAudioCodecName, "audio-codec-name", MPV_FORMAT_STRING);
     mpv_observe_property(mpv_, PropAudioParams, "audio-params", MPV_FORMAT_NODE);
     mpv_observe_property(mpv_, PropAudioBitrate, "audio-bitrate", MPV_FORMAT_DOUBLE);
+    mpv_observe_property(mpv_, PropAudioDelay, "audio-delay", MPV_FORMAT_DOUBLE);
+    mpv_observe_property(mpv_, PropSubDelay, "sub-delay", MPV_FORMAT_DOUBLE);
+    mpv_observe_property(mpv_, PropSubScale, "sub-scale", MPV_FORMAT_DOUBLE);
 
     mpv_set_wakeup_callback(mpv_, &PlayerEngine::wakeupCallback, this);
 }
@@ -506,6 +523,24 @@ void PlayerEngine::handlePropertyChange(mpv_event_property *prop) {
     } else if (std::strcmp(prop->name, "audio-bitrate") == 0) {
         audioBitrate_ = (prop->format == MPV_FORMAT_DOUBLE) ? *static_cast<double *>(prop->data) : 0.0;
         rebuildFormatBadges();
+    } else if (std::strcmp(prop->name, "audio-delay") == 0 && prop->format == MPV_FORMAT_DOUBLE) {
+        const double val = *static_cast<double *>(prop->data);
+        if (std::abs(audioDelay_ - val) > 0.001) {
+            audioDelay_ = val;
+            emit syncChanged();
+        }
+    } else if (std::strcmp(prop->name, "sub-delay") == 0 && prop->format == MPV_FORMAT_DOUBLE) {
+        const double val = *static_cast<double *>(prop->data);
+        if (std::abs(subDelay_ - val) > 0.001) {
+            subDelay_ = val;
+            emit syncChanged();
+        }
+    } else if (std::strcmp(prop->name, "sub-scale") == 0 && prop->format == MPV_FORMAT_DOUBLE) {
+        const double val = *static_cast<double *>(prop->data);
+        if (std::abs(subScale_ - val) > 0.005) {
+            subScale_ = val;
+            emit syncChanged();
+        }
     }
 }
 
@@ -855,6 +890,15 @@ void PlayerEngine::appendUrls(const QList<QUrl> &urls) {
 
 void PlayerEngine::openLocalPaths(const QStringList &paths) {
     loadPaths(paths, true);
+}
+
+void PlayerEngine::openStreamUrl(const QString &rawUrl, bool append) {
+    const QString trimmed = rawUrl.trimmed();
+    if (trimmed.isEmpty()) {
+        return;
+    }
+    loadPaths({trimmed}, !append);
+    emit osdRequested(append ? QStringLiteral("Added stream to playlist") : QStringLiteral("Opening stream…"), 0.0, false);
 }
 
 bool PlayerEngine::isSubtitleUrl(const QUrl &url) const {
@@ -1373,6 +1417,171 @@ QString PlayerEngine::chapterTitleAt(double seconds) const {
     return title;
 }
 
+void PlayerEngine::frameStep() {
+    if (!mpv_ || !hasVideo_) {
+        return;
+    }
+    commandAsync({QStringLiteral("frame-step")});
+    emit osdRequested(QStringLiteral("Frame +1"), 0.0, false);
+}
+
+void PlayerEngine::frameBackStep() {
+    if (!mpv_ || !hasVideo_) {
+        return;
+    }
+    commandAsync({QStringLiteral("frame-back-step")});
+    emit osdRequested(QStringLiteral("Frame -1"), 0.0, false);
+}
+
+void PlayerEngine::takeScreenshot() {
+    if (!mpv_ || !hasVideo_) {
+        return;
+    }
+    QString dirName = QStringLiteral("Pictures");
+    if (settings_ && !settings_->screenshotDirectory().isEmpty()) {
+        const QString dir = settings_->screenshotDirectory();
+        QDir().mkpath(dir);
+        dirName = QFileInfo(dir).fileName();
+        if (dirName.isEmpty()) {
+            dirName = dir;
+        }
+    }
+    commandAsync({QStringLiteral("screenshot")});
+    emit osdRequested(QStringLiteral("Screenshot saved to %1").arg(dirName), 0.0, false);
+}
+
+void PlayerEngine::adjustAudioDelay(double deltaSeconds) {
+    if (!mpv_ || !hasMedia_) {
+        return;
+    }
+    double next = std::clamp(audioDelay_ + deltaSeconds, -10.0, 10.0);
+    if (std::abs(next) < 0.005) {
+        next = 0.0;
+    }
+    audioDelay_ = next;
+    mpv_set_property_async(mpv_, 0, "audio-delay", MPV_FORMAT_DOUBLE, &next);
+    emit syncChanged();
+    const int ms = static_cast<int>(std::lround(next * 1000.0));
+    const QString sign = ms > 0 ? QStringLiteral("+") : QStringLiteral("");
+    emit osdRequested(QStringLiteral("Audio Delay: %1%2 ms").arg(sign).arg(ms), 0.0, false);
+}
+
+void PlayerEngine::resetAudioDelay() {
+    if (!mpv_) {
+        return;
+    }
+    double zero = 0.0;
+    audioDelay_ = 0.0;
+    mpv_set_property_async(mpv_, 0, "audio-delay", MPV_FORMAT_DOUBLE, &zero);
+    emit syncChanged();
+    emit osdRequested(QStringLiteral("Audio Delay: 0 ms"), 0.0, false);
+}
+
+void PlayerEngine::adjustSubDelay(double deltaSeconds) {
+    if (!mpv_ || !hasMedia_) {
+        return;
+    }
+    double next = std::clamp(subDelay_ + deltaSeconds, -30.0, 30.0);
+    if (std::abs(next) < 0.005) {
+        next = 0.0;
+    }
+    subDelay_ = next;
+    mpv_set_property_async(mpv_, 0, "sub-delay", MPV_FORMAT_DOUBLE, &next);
+    emit syncChanged();
+    const int ms = static_cast<int>(std::lround(next * 1000.0));
+    const QString sign = ms > 0 ? QStringLiteral("+") : QStringLiteral("");
+    emit osdRequested(QStringLiteral("Subtitle Delay: %1%2 ms").arg(sign).arg(ms), 0.0, false);
+}
+
+void PlayerEngine::resetSubDelay() {
+    if (!mpv_) {
+        return;
+    }
+    double zero = 0.0;
+    subDelay_ = 0.0;
+    mpv_set_property_async(mpv_, 0, "sub-delay", MPV_FORMAT_DOUBLE, &zero);
+    emit syncChanged();
+    emit osdRequested(QStringLiteral("Subtitle Delay: 0 ms"), 0.0, false);
+}
+
+void PlayerEngine::adjustSubScale(double delta) {
+    if (!mpv_) {
+        return;
+    }
+    double next = std::clamp(subScale_ + delta, 0.4, 3.0);
+    subScale_ = next;
+    mpv_set_property_async(mpv_, 0, "sub-scale", MPV_FORMAT_DOUBLE, &next);
+    emit syncChanged();
+    emit osdRequested(QStringLiteral("Subtitle Size: %1%").arg(static_cast<int>(std::lround(next * 100.0))), 0.0, false);
+}
+
+void PlayerEngine::resetSubScale() {
+    if (!mpv_) {
+        return;
+    }
+    double one = 1.0;
+    subScale_ = 1.0;
+    mpv_set_property_async(mpv_, 0, "sub-scale", MPV_FORMAT_DOUBLE, &one);
+    emit syncChanged();
+    emit osdRequested(QStringLiteral("Subtitle Size: 100%"), 0.0, false);
+}
+
+void PlayerEngine::setAspectRatio(const QString &ratio) {
+    if (!mpv_) {
+        return;
+    }
+    const QString clean = ratio.trimmed().isEmpty() ? QStringLiteral("auto") : ratio.trimmed();
+    aspectRatio_ = clean;
+    const QByteArray mpvVal = (clean == QLatin1String("auto")) ? QByteArray("-1") : clean.toUtf8();
+    mpv_set_property_string(mpv_, "video-aspect-override", mpvVal.constData());
+    emit videoTransformChanged();
+    emit osdRequested(
+        clean == QLatin1String("auto")
+            ? QStringLiteral("Aspect Ratio: Auto")
+            : QStringLiteral("Aspect Ratio: %1").arg(clean),
+        0.0,
+        false);
+}
+
+void PlayerEngine::cycleAspectRatio() {
+    static const QStringList kRatios = {
+        QStringLiteral("auto"),
+        QStringLiteral("16:9"),
+        QStringLiteral("4:3"),
+        QStringLiteral("2.35:1"),
+    };
+    const int idx = kRatios.indexOf(aspectRatio_);
+    setAspectRatio(kRatios[(idx + 1) % kRatios.size()]);
+}
+
+void PlayerEngine::setVideoRotate(int degrees) {
+    if (!mpv_) {
+        return;
+    }
+    const int normalized = ((degrees % 360) + 360) % 360;
+    videoRotate_ = normalized;
+    const QByteArray val = QByteArray::number(normalized);
+    mpv_set_property_string(mpv_, "video-rotate", val.constData());
+    emit videoTransformChanged();
+    emit osdRequested(QStringLiteral("Rotation: %1°").arg(normalized), 0.0, false);
+}
+
+void PlayerEngine::rotateVideo(int deltaDegrees) {
+    setVideoRotate(videoRotate_ + deltaDegrees);
+}
+
+void PlayerEngine::applyPreferencesToMpv() {
+    if (!mpv_ || !settings_) {
+        return;
+    }
+    mpv_set_property_string(mpv_, "hwdec", settings_->hwdecEnabled() ? "auto-safe" : "no");
+    mpv_set_property_string(mpv_, "alang", settings_->preferredAudioLang().toUtf8().constData());
+    mpv_set_property_string(mpv_, "slang", settings_->preferredSubLang().toUtf8().constData());
+    if (!settings_->screenshotDirectory().isEmpty()) {
+        mpv_set_property_string(mpv_, "screenshot-directory", settings_->screenshotDirectory().toUtf8().constData());
+    }
+}
+
 QString PlayerEngine::formatTime(double seconds) const {
     if (!std::isfinite(seconds) || seconds < 0.0) {
         seconds = 0.0;
@@ -1415,7 +1624,7 @@ void PlayerEngine::persistCurrentPosition(bool flushToDisk) {
 }
 
 void PlayerEngine::applyResumeForLoadedFile() {
-    if (!mpv_ || !settings_ || !settings_->resumeEnabled()) {
+    if (!mpv_) {
         return;
     }
     char *rawPath = mpv_get_property_string(mpv_, "path");
@@ -1425,6 +1634,16 @@ void PlayerEngine::applyResumeForLoadedFile() {
     const QString loadedPath = QString::fromUtf8(rawPath);
     mpv_free(rawPath);
     currentPath_ = loadedPath;
+
+    if (!settings_) {
+        return;
+    }
+
+    settings_->addRecentFile(loadedPath);
+
+    if (!settings_->resumeEnabled()) {
+        return;
+    }
 
     const double savedPos = settings_->resumePositionFor(loadedPath);
     if (savedPos <= 0.0) {
