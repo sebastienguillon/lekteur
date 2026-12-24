@@ -700,7 +700,7 @@ ApplicationWindow {
         width: Math.min(320, Math.max(230, root.width * 0.28))
         anchors.top: parent.top
         anchors.right: parent.right
-        anchors.bottom: root.fullscreenOverlayActive ? parent.bottom : controlBar.top
+        anchors.bottom: controlBar.top
         z: 15
 
         onAddFilesRequested: {
@@ -722,12 +722,9 @@ ApplicationWindow {
         isFullscreen: root.isFullscreen
         z: 25
 
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: root.fullscreenOverlayActive ? 22 : 0
-        anchors.horizontalCenter: root.fullscreenOverlayActive ? parent.horizontalCenter : undefined
-        anchors.left: root.fullscreenOverlayActive ? undefined : parent.left
-        anchors.right: root.fullscreenOverlayActive ? undefined : parent.right
-        width: root.fullscreenOverlayActive ? Math.min(parent.width - 48, 980) : parent.width
 
         opacity: root.controlsShown ? 1.0 : 0.0
         visible: opacity > 0.01

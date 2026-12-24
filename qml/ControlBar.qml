@@ -18,20 +18,18 @@ Rectangle {
     signal togglePlaylistRequested()
     signal toggleFullscreenRequested()
 
-    implicitHeight: overlayMode ? 78 : 74
-    radius: overlayMode ? 12 : 0
-    color: overlayMode ? Qt.rgba(0.06, 0.07, 0.09, 0.72) : "#14171D"
-    border.color: overlayMode ? Qt.rgba(1, 1, 1, 0.11) : "#232833"
-    border.width: overlayMode ? 1 : 0
+    implicitHeight: overlayMode ? 76 : 74
+    radius: 0
+    color: overlayMode ? Qt.rgba(0.06, 0.07, 0.09, 0.78) : "#14171D"
+    border.width: 0
 
-    // Top hairline divider in docked mode
+    // Top hairline divider
     Rectangle {
-        visible: !bar.overlayMode
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
         height: 1
-        color: "#232833"
+        color: bar.overlayMode ? Qt.rgba(1, 1, 1, 0.12) : "#232833"
     }
 
     HoverHandler {
