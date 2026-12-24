@@ -8,6 +8,7 @@ ApplicationWindow {
     id: root
     required property PlayerEngine player
     required property AppSettings appSettings
+    required property WindowController windowController
 
     width: appSettings.windowWidth
     height: appSettings.windowHeight
@@ -17,7 +18,9 @@ ApplicationWindow {
     color: "#0D0F12"
     title: player.mediaTitle !== "" ? (player.mediaTitle + " — Lekteur") : "Lekteur"
 
-    readonly property bool isFullscreen: visibility === Window.FullScreen
+    readonly property bool isFullscreen: Qt.platform.os === "windows"
+        ? windowController.fullscreen
+        : (visibility === Window.FullScreen)
     readonly property bool fullscreenOverlayActive: isFullscreen && !player.isAudioOnly
     property bool playlistOpen: appSettings.playlistOpen
     property bool playlistDetached: appSettings.playlistDetached
@@ -101,7 +104,7 @@ ApplicationWindow {
         }
         if (enabled) {
             if (isFullscreen) {
-                showNormal()
+                exitFullscreen()
             }
             preMiniWidth = Math.max(640, width)
             preMiniHeight = Math.max(420, height)
@@ -126,16 +129,30 @@ ApplicationWindow {
         setMiniMode(!miniMode)
     }
 
+    function enterFullscreen() {
+        if (player.isAudioOnly || isFullscreen) {
+            return
+        }
+        fsPointerActive = true
+        fsHideTimer.restart()
+        windowController.enterFullscreen(root)
+    }
+
+    function exitFullscreen() {
+        if (!isFullscreen) {
+            return
+        }
+        windowController.exitFullscreen(root)
+    }
+
     function toggleFullscreen() {
         if (player.isAudioOnly) {
             return
         }
         if (isFullscreen) {
-            showNormal()
+            exitFullscreen()
         } else {
-            fsPointerActive = true
-            fsHideTimer.restart()
-            showFullScreen()
+            enterFullscreen()
         }
     }
 
@@ -179,7 +196,7 @@ ApplicationWindow {
         function onMediaModeChanged() {
             if (root.player.isAudioOnly) {
                 if (root.isFullscreen) {
-                    root.showNormal()
+                    root.exitFullscreen()
                 }
                 if (!root.miniMode && root.player.playlistModel.totalCount > 1) {
                     root.playlistOpen = true
@@ -781,7 +798,7 @@ ApplicationWindow {
     // Global keyboard shortcuts (disabled while typing in playlist filter)
     Shortcut { sequence: "Space"; enabled: root.shortcutsEnabled; onActivated: root.player.togglePlayPause() }
     Shortcut { sequence: "F"; enabled: root.shortcutsEnabled; onActivated: root.toggleFullscreen() }
-    Shortcut { sequence: "Escape"; enabled: root.isFullscreen && root.shortcutsEnabled; onActivated: root.showNormal() }
+    Shortcut { sequence: "Escape"; enabled: root.isFullscreen && root.shortcutsEnabled; onActivated: root.exitFullscreen() }
     Shortcut { sequence: "Left"; enabled: root.shortcutsEnabled; onActivated: root.player.seekRelative(-5) }
     Shortcut { sequence: "Right"; enabled: root.shortcutsEnabled; onActivated: root.player.seekRelative(5) }
     Shortcut { sequence: "Shift+Left"; enabled: root.shortcutsEnabled; onActivated: root.player.seekRelative(-30) }

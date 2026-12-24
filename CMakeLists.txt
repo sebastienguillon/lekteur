@@ -93,6 +93,8 @@ set(LEKTEUR_CORE_SOURCES
     src/SleepInhibitor.cpp
     src/VideoSurface.h
     src/VideoSurface.cpp
+    src/WindowController.h
+    src/WindowController.cpp
 )
 if(APPLE)
     list(APPEND LEKTEUR_CORE_SOURCES src/MediaSessionMac.mm)
@@ -156,6 +158,8 @@ if(APPLE)
 elseif(UNIX AND TARGET Qt6::DBus)
     target_link_libraries(lekteur_core PUBLIC Qt6::DBus)
     target_compile_definitions(lekteur_core PUBLIC LEKTEUR_HAS_DBUS=1)
+elseif(WIN32)
+    target_link_libraries(lekteur_core PUBLIC user32 ole32)
 endif()
 
 if(LEKTEUR_ENABLE_SANITIZERS AND (CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU"))

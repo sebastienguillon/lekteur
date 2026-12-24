@@ -2,6 +2,7 @@
 #include "MediaSession.h"
 #include "PlayerEngine.h"
 #include "SingleInstance.h"
+#include "WindowController.h"
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -142,12 +143,13 @@ int main(int argc, char *argv[]) {
     // 5. appSettings destroyed FIFTH -> syncs QSettings & resume.json cleanly
     AppSettings appSettings;
     PlayerEngine playerEngine(&appSettings);
+    WindowController windowController;
     QQmlApplicationEngine qmlEngine;
 
-    auto raiseMainWindow = [&qmlEngine]() {
+    auto raiseMainWindow = [&qmlEngine, &windowController]() {
         if (auto *win = qobject_cast<QQuickWindow *>(qmlEngine.rootObjects().value(0))) {
             if (win->windowState() & Qt::WindowMinimized) {
-                win->showNormal();
+                windowController.restoreFromMinimized(win);
             }
             win->show();
             win->raise();
@@ -179,6 +181,7 @@ int main(int argc, char *argv[]) {
     qmlEngine.setInitialProperties({
         {QStringLiteral("player"), QVariant::fromValue(&playerEngine)},
         {QStringLiteral("appSettings"), QVariant::fromValue(&appSettings)},
+        {QStringLiteral("windowController"), QVariant::fromValue(&windowController)},
     });
 
     QObject::connect(

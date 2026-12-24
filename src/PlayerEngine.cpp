@@ -222,6 +222,8 @@ PlayerEngine::PlayerEngine(AppSettings *settings, QObject *parent)
 
     mpv_set_option_string(mpv_, "vo", "libmpv");
     mpv_set_option_string(mpv_, "hwdec", "auto-safe");
+    // Recommended by mpv/render.h when rendering with MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME = 0.
+    mpv_set_option_string(mpv_, "video-timing-offset", "0");
     mpv_set_option_string(mpv_, "keep-open", "yes");
     mpv_set_option_string(mpv_, "audio-display", "embedded-first");
     mpv_set_option_string(mpv_, "gapless-audio", "weak");

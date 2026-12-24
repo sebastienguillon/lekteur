@@ -5,6 +5,7 @@
 #include "PlaylistModel.h"
 #include "SingleInstance.h"
 #include "SleepInhibitor.h"
+#include "WindowController.h"
 
 #include <QDir>
 #include <QFile>
@@ -288,6 +289,56 @@ private slots:
         QVERIFY(std::abs(engine.subScale() - 1.0) < 0.01);
 
         session.syncNowPlaying();
+    }
+
+    void testWindowControllerDwmFullscreenRect() {
+        QRect out;
+
+        // Single monitor: extends bottom edge by 1px.
+        const QRect single(0, 0, 2560, 1440);
+        QVERIFY(WindowController::adjustFullscreenRectForDwm(single, {single}, out));
+        QCOMPARE(out, QRect(0, 0, 2560, 1441));
+
+        // Three horizontal monitors: bottom edge is free on every monitor.
+        const QList<QRect> tripleHoriz = {
+            QRect(-2560, 0, 2560, 1440),
+            QRect(0, 0, 2560, 1440),
+            QRect(2560, 0, 2560, 1440),
+        };
+        QVERIFY(WindowController::adjustFullscreenRectForDwm(tripleHoriz[2], tripleHoriz, out));
+        QCOMPARE(out, QRect(2560, 0, 2560, 1441));
+
+        // Vertically stacked monitors: top monitor extends upward so it never bleeds into bottom monitor.
+        const QList<QRect> vertical = {
+            QRect(0, 0, 1920, 1080),
+            QRect(0, 1080, 1920, 1080),
+        };
+        QVERIFY(WindowController::adjustFullscreenRectForDwm(vertical[0], vertical, out));
+        QCOMPARE(out, QRect(0, -1, 1920, 1081));
+        QVERIFY(WindowController::adjustFullscreenRectForDwm(vertical[1], vertical, out));
+        QCOMPARE(out, QRect(0, 1080, 1920, 1081));
+
+        // Top and bottom blocked: extends right edge by 1px.
+        const QRect center(0, 0, 1920, 1080);
+        const QList<QRect> topBottomBlocked = {
+            center,
+            QRect(0, -1080, 1920, 1080),
+            QRect(0, 1080, 1920, 1080),
+        };
+        QVERIFY(WindowController::adjustFullscreenRectForDwm(center, topBottomBlocked, out));
+        QCOMPARE(out, QRect(0, 0, 1921, 1080));
+
+        // Top, bottom, and right blocked: extends left edge by 1px.
+        QList<QRect> threeBlocked = topBottomBlocked;
+        threeBlocked.push_back(QRect(1920, 0, 1920, 1080));
+        QVERIFY(WindowController::adjustFullscreenRectForDwm(center, threeBlocked, out));
+        QCOMPARE(out, QRect(-1, 0, 1921, 1080));
+
+        // All four edges bordered by neighbors: returns false so caller falls back to WS_BORDER.
+        QList<QRect> allBlocked = threeBlocked;
+        allBlocked.push_back(QRect(-1920, 0, 1920, 1080));
+        QVERIFY(!WindowController::adjustFullscreenRectForDwm(center, allBlocked, out));
+        QCOMPARE(out, center);
     }
 };
 
