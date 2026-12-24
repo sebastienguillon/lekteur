@@ -67,11 +67,11 @@ Popup {
         implicitHeight: 28
         focusPolicy: Qt.NoFocus
         background: Rectangle {
-            radius: 6
-            color: sbtn.down ? Qt.rgba(1, 1, 1, 0.16)
-                 : sbtn.hovered ? Qt.rgba(1, 1, 1, 0.11)
-                 : Qt.rgba(1, 1, 1, 0.06)
-            border.color: Qt.rgba(1, 1, 1, 0.10)
+            radius: 0
+            color: sbtn.down ? "#323C4F"
+                 : sbtn.hovered ? "#2C3445"
+                 : "#1B202A"
+            border.color: "#2A313E"
             border.width: 1
         }
         contentItem: Text {
@@ -107,7 +107,7 @@ Popup {
                 focusPolicy: Qt.NoFocus
                 onClicked: prefs.close()
                 background: Rectangle {
-                    radius: 5
+                    radius: 0
                     color: parent.hovered ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
                 }
                 contentItem: Text {
@@ -181,6 +181,35 @@ Popup {
                 Layout.alignment: Qt.AlignVCenter
                 checked: prefs.appSettings.hwdecEnabled
                 onToggled: prefs.appSettings.hwdecEnabled = checked
+            }
+        }
+
+        // Click video to play/pause toggle
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                Text {
+                    Layout.fillWidth: true
+                    text: "Click video to play / pause"
+                    color: "#E6EAF2"
+                    font.pixelSize: 13
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: "Single-click toggles playback; double-click still toggles fullscreen"
+                    color: "#7E8899"
+                    font.pixelSize: 11
+                }
+            }
+
+            ToggleSwitch {
+                Layout.alignment: Qt.AlignVCenter
+                checked: prefs.appSettings.clickVideoToTogglePlay
+                onToggled: prefs.appSettings.clickVideoToTogglePlay = checked
             }
         }
 

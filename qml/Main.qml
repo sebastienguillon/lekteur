@@ -198,9 +198,6 @@ ApplicationWindow {
                 if (root.isFullscreen) {
                     root.exitFullscreen()
                 }
-                if (!root.miniMode && root.player.playlistModel.totalCount > 1) {
-                    root.playlistOpen = true
-                }
             } else if (root.miniMode) {
                 // Automatically expand back to full window when a video starts playing.
                 root.setMiniMode(false)
@@ -504,7 +501,7 @@ ApplicationWindow {
                         fileDialog.open()
                     }
                     background: Rectangle {
-                        radius: 8
+                        radius: 0
                         color: parent.down ? "#3A74DF" : (parent.hovered ? "#5C96FF" : "#4F8CFF")
                     }
                     contentItem: Text {
@@ -525,11 +522,11 @@ ApplicationWindow {
                     implicitHeight: 36
                     onClicked: folderDialog.open()
                     background: Rectangle {
-                        radius: 8
-                        color: parent.down ? Qt.rgba(1, 1, 1, 0.16)
-                             : parent.hovered ? Qt.rgba(1, 1, 1, 0.11)
-                             : Qt.rgba(1, 1, 1, 0.06)
-                        border.color: Qt.rgba(1, 1, 1, 0.12)
+                        radius: 0
+                        color: parent.down ? "#323C4F"
+                             : parent.hovered ? "#2C3445"
+                             : "#1B202A"
+                        border.color: "#2A313E"
                         border.width: 1
                     }
                     contentItem: Text {
@@ -550,11 +547,11 @@ ApplicationWindow {
                     implicitHeight: 36
                     onClicked: openUrlDialog.open()
                     background: Rectangle {
-                        radius: 8
-                        color: parent.down ? Qt.rgba(1, 1, 1, 0.16)
-                             : parent.hovered ? Qt.rgba(1, 1, 1, 0.11)
-                             : Qt.rgba(1, 1, 1, 0.06)
-                        border.color: Qt.rgba(1, 1, 1, 0.12)
+                        radius: 0
+                        color: parent.down ? "#323C4F"
+                             : parent.hovered ? "#2C3445"
+                             : "#1B202A"
+                        border.color: "#2A313E"
                         border.width: 1
                     }
                     contentItem: Text {
@@ -607,7 +604,7 @@ ApplicationWindow {
                         required property string modelData
                         Layout.fillWidth: true
                         implicitHeight: 30
-                        radius: 6
+                        radius: 0
                         color: recentRowHover.hovered ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.03)
                         HoverHandler { id: recentRowHover }
                         MouseArea {
@@ -638,7 +635,18 @@ ApplicationWindow {
             }
         }
 
-        // Stage pointer / double-click / right-click context menu / fullscreen cursor auto-hide
+        // Disambiguates single-click Play/Pause from double-click Fullscreen on the video stage
+        Timer {
+            id: clickPlayPauseTimer
+            interval: 220
+            onTriggered: {
+                if (root.player.hasMedia && !root.player.isAudioOnly && root.appSettings.clickVideoToTogglePlay) {
+                    root.player.togglePlayPause()
+                }
+            }
+        }
+
+        // Stage pointer / click-to-play-pause / double-click fullscreen / right-click menu
         MouseArea {
             anchors.fill: parent
             enabled: root.player.hasMedia && !root.player.isAudioOnly
@@ -649,13 +657,21 @@ ApplicationWindow {
             onPositionChanged: root.revealFullscreenOverlay()
             onDoubleClicked: function(mouse) {
                 if (mouse.button === Qt.LeftButton) {
+                    clickPlayPauseTimer.stop()
                     root.toggleFullscreen()
                 }
             }
             onClicked: function(mouse) {
                 if (mouse.button === Qt.RightButton) {
+                    clickPlayPauseTimer.stop()
                     root.revealFullscreenOverlay()
                     videoContextMenu.popup()
+                } else if (mouse.button === Qt.LeftButton
+                           && root.appSettings.clickVideoToTogglePlay
+                           && !videoContextMenu.opened
+                           && !root.modalOpen
+                           && !controlBar.anyMenuOpen) {
+                    clickPlayPauseTimer.restart()
                 }
             }
         }

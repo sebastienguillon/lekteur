@@ -627,14 +627,10 @@ void PlayerEngine::parseTrackList(const mpv_node *node) {
         }
     }
 
+    const bool prevAudioOnly = isAudioOnly();
     const bool modeChanged = (hasVideo_ != foundVideo) || (hasAlbumArt_ != foundAlbumArt);
     hasVideo_ = foundVideo;
     hasAlbumArt_ = foundAlbumArt;
-    if (modeChanged) {
-        emit mediaModeChanged();
-        updateSleepInhibition();
-        rebuildFormatBadges();
-    }
 
     audioTracks_ = std::move(nextAudioTracks);
     subtitleTracks_ = std::move(nextSubtitleTracks);
@@ -642,6 +638,12 @@ void PlayerEngine::parseTrackList(const mpv_node *node) {
     subtitleTrackCount_ = static_cast<int>(subtitleTracks_.size());
     currentAudioTrackId_ = activeAudioId;
     currentSubtitleTrackId_ = activeSubId;
+
+    if (modeChanged || prevAudioOnly != isAudioOnly()) {
+        emit mediaModeChanged();
+        updateSleepInhibition();
+        rebuildFormatBadges();
+    }
     emit tracksChanged();
 }
 

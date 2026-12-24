@@ -32,10 +32,12 @@ Rectangle {
         padding: 0
         focusPolicy: Qt.NoFocus
         background: Rectangle {
-            radius: 5
-            color: pbtn.down ? Qt.rgba(1, 1, 1, 0.18)
-                 : pbtn.hovered ? Qt.rgba(1, 1, 1, 0.12)
+            radius: 0
+            color: pbtn.down ? "#323C4F"
+                 : pbtn.hovered ? "#2C3445"
                  : "transparent"
+            border.color: pbtn.hovered ? "#3A4458" : "transparent"
+            border.width: 1
         }
         contentItem: Text {
             text: pbtn.text
@@ -329,7 +331,7 @@ Rectangle {
                             focusPolicy: Qt.NoFocus
                             onClicked: panel.player.removeIndex(rowItem.sourceIndex)
                             background: Rectangle {
-                                radius: 4
+                                radius: 0
                                 color: parent.hovered ? Qt.rgba(1, 0.35, 0.35, 0.25) : "transparent"
                             }
                             contentItem: Text {

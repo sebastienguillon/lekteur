@@ -36,6 +36,7 @@ AppSettings::AppSettings(QObject *parent)
     playlistDetached_ = settings_.value(QStringLiteral("ui/playlistDetached"), false).toBool();
     resumeEnabled_ = settings_.value(QStringLiteral("playback/resumeEnabled"), true).toBool();
     hwdecEnabled_ = settings_.value(QStringLiteral("playback/hwdecEnabled"), true).toBool();
+    clickVideoToTogglePlay_ = settings_.value(QStringLiteral("playback/clickVideoToTogglePlay"), true).toBool();
     preferredAudioLang_ = settings_.value(QStringLiteral("playback/preferredAudioLang"), QString{}).toString().trimmed();
     preferredSubLang_ = settings_.value(QStringLiteral("playback/preferredSubLang"), QString{}).toString().trimmed();
 
@@ -149,6 +150,15 @@ void AppSettings::setHwdecEnabled(bool enabled) {
     hwdecEnabled_ = enabled;
     settings_.setValue(QStringLiteral("playback/hwdecEnabled"), hwdecEnabled_);
     emit hwdecEnabledChanged();
+}
+
+void AppSettings::setClickVideoToTogglePlay(bool enabled) {
+    if (clickVideoToTogglePlay_ == enabled) {
+        return;
+    }
+    clickVideoToTogglePlay_ = enabled;
+    settings_.setValue(QStringLiteral("playback/clickVideoToTogglePlay"), clickVideoToTogglePlay_);
+    emit clickVideoToTogglePlayChanged();
 }
 
 void AppSettings::setPreferredAudioLang(const QString &langs) {

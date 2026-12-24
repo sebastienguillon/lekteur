@@ -17,9 +17,9 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     background: Rectangle {
-        radius: 10
-        color: Qt.rgba(0.07, 0.08, 0.11, 0.94)
-        border.color: Qt.rgba(1, 1, 1, 0.14)
+        radius: 0
+        color: Qt.rgba(0.08, 0.10, 0.13, 0.97)
+        border.color: "#2C3444"
         border.width: 1
     }
 
@@ -62,7 +62,7 @@ Popup {
 
                 width: list.width
                 height: 32
-                radius: 6
+                radius: 0
                 color: isSelected ? Qt.rgba(0.31, 0.55, 1.0, 0.22)
                      : rowHover.hovered ? Qt.rgba(1, 1, 1, 0.10)
                      : "transparent"
@@ -123,7 +123,7 @@ Popup {
             visible: menu.footerActionText !== ""
             Layout.fillWidth: true
             height: 32
-            radius: 6
+            radius: 0
             color: footerHover.hovered ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
 
             HoverHandler { id: footerHover }

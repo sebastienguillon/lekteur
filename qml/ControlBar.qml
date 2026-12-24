@@ -52,33 +52,81 @@ Rectangle {
         menu.open()
     }
 
-    component IconBtn: Button {
+    // Segmented Pro Deck button: sharp square dark-slate tile with 1px hairline border
+    // (joined via spacing: -1 inside deck groups) and bottom accent bar when active.
+    component DeckBtn: Button {
         id: btn
         property bool activeState: false
-        implicitWidth: 32
+        property bool emphasized: false
+        property string iconName: ""
+        property string iconBadge: ""
+
+        implicitWidth: iconName !== "" ? 36 : Math.max(40, labelMetrics.implicitWidth + 18)
         implicitHeight: 30
         padding: 0
         focusPolicy: Qt.NoFocus
+        z: btn.hovered || btn.activeState ? 1 : 0
 
-        background: Rectangle {
-            radius: 6
-            color: btn.down ? Qt.rgba(1, 1, 1, 0.18)
-                 : btn.hovered ? Qt.rgba(1, 1, 1, 0.10)
-                 : btn.activeState ? Qt.rgba(0.31, 0.55, 1.0, 0.22)
-                 : "transparent"
-            border.color: btn.activeState ? Qt.rgba(0.31, 0.55, 1.0, 0.55) : "transparent"
-            border.width: 1
+        readonly property color fgColor: !btn.enabled ? "#4B5464"
+            : btn.activeState ? "#7DB0FF"
+            : "#E6EAF2"
+
+        Text {
+            id: labelMetrics
+            visible: false
+            text: btn.text
+            font.pixelSize: 11.5
+            font.weight: Font.Medium
         }
 
-        contentItem: Text {
-            text: btn.text
-            color: !btn.enabled ? "#555E6D"
-                 : btn.activeState ? "#8AB4FF"
-                 : "#E6EAF2"
-            font.pixelSize: 12
-            font.weight: Font.Medium
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
+        background: Rectangle {
+            radius: 0
+            color: !btn.enabled
+                 ? (bar.overlayMode ? Qt.rgba(0.09, 0.11, 0.14, 0.72) : "#171B23")
+                 : btn.down ? "#323C4F"
+                 : btn.hovered ? "#2C3445"
+                 : btn.activeState ? "#1E293D"
+                 : btn.emphasized
+                     ? (bar.overlayMode ? Qt.rgba(0.14, 0.17, 0.22, 0.90) : "#222936")
+                     : (bar.overlayMode ? Qt.rgba(0.11, 0.13, 0.17, 0.85) : "#1B202A")
+            border.color: btn.hovered ? "#3A4458" : "#2A313E"
+            border.width: 1
+
+            // Crisp bottom indicator strip when active
+            Rectangle {
+                visible: btn.activeState && btn.enabled
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: 1
+                anchors.rightMargin: 1
+                anchors.bottomMargin: 1
+                height: 2
+                color: "#4F8CFF"
+            }
+        }
+
+        contentItem: Item {
+            PlayerIcon {
+                visible: btn.iconName !== ""
+                anchors.centerIn: parent
+                width: 16
+                height: 16
+                name: btn.iconName
+                badge: btn.iconBadge
+                color: btn.fgColor
+            }
+
+            Text {
+                visible: btn.iconName === ""
+                anchors.fill: parent
+                text: btn.text
+                color: btn.fgColor
+                font.pixelSize: 11.5
+                font.weight: Font.Medium
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
         }
     }
 
@@ -87,9 +135,9 @@ Rectangle {
         id: seekPreviewPill
         visible: seekHover.hovered && bar.player.hasMedia && bar.player.duration > 0
         z: 30
-        radius: 6
-        color: Qt.rgba(0.05, 0.06, 0.09, 0.90)
-        border.color: Qt.rgba(1, 1, 1, 0.14)
+        radius: 0
+        color: Qt.rgba(0.05, 0.06, 0.09, 0.94)
+        border.color: "#2A313E"
         border.width: 1
         implicitWidth: previewText.implicitWidth + 16
         implicitHeight: 26
@@ -125,7 +173,7 @@ Rectangle {
         anchors.rightMargin: 14
         anchors.topMargin: 6
         anchors.bottomMargin: 8
-        spacing: 2
+        spacing: 4
 
         // Seek row with chapter ticks and hover preview
         RowLayout {
@@ -161,13 +209,13 @@ Rectangle {
                     y: seekSlider.topPadding + seekSlider.availableHeight / 2 - height / 2
                     width: seekSlider.availableWidth
                     height: 4
-                    radius: 2
+                    radius: 0
                     color: Qt.rgba(1, 1, 1, 0.18)
 
                     Rectangle {
                         width: seekSlider.visualPosition * parent.width
                         height: parent.height
-                        radius: 2
+                        radius: 0
                         color: "#4F8CFF"
                     }
 
@@ -182,7 +230,7 @@ Rectangle {
                             y: -2
                             width: 2
                             height: 8
-                            radius: 1
+                            radius: 0
                             color: Qt.rgba(1, 1, 1, 0.65)
                         }
                     }
@@ -191,9 +239,9 @@ Rectangle {
                 handle: Rectangle {
                     x: seekSlider.leftPadding + seekSlider.visualPosition * (seekSlider.availableWidth - width)
                     y: seekSlider.topPadding + seekSlider.availableHeight / 2 - height / 2
-                    width: seekSlider.hovered || seekSlider.pressed ? 13 : 10
+                    width: seekSlider.hovered || seekSlider.pressed ? 12 : 10
                     height: width
-                    radius: width / 2
+                    radius: 0
                     color: "#FFFFFF"
                     opacity: seekSlider.enabled ? 1.0 : 0.35
 
@@ -211,121 +259,133 @@ Rectangle {
             }
         }
 
-        // Transport + Volume + Utility buttons
+        // Segmented Pro Deck: Transport + Modes + Volume + Utility buttons
         RowLayout {
             Layout.fillWidth: true
-            spacing: 5
+            spacing: 8
 
-            IconBtn {
-                text: "⏮"
-                enabled: bar.player.playlistModel.totalCount > 1
-                ToolTip.visible: hovered
-                ToolTip.text: "Previous (P)"
-                onClicked: bar.player.previous()
+            // Transport deck (Prev | Play/Pause | Stop | Next)
+            RowLayout {
+                spacing: -1
+
+                DeckBtn {
+                    iconName: "prev"
+                    enabled: bar.player.playlistModel.totalCount > 1
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Previous (P)"
+                    onClicked: bar.player.previous()
+                }
+
+                DeckBtn {
+                    implicitWidth: 42
+                    emphasized: true
+                    iconName: bar.player.paused || !bar.player.hasMedia ? "play" : "pause"
+                    enabled: bar.player.hasMedia
+                    ToolTip.visible: hovered
+                    ToolTip.text: bar.player.paused ? "Play (Space)" : "Pause (Space)"
+                    onClicked: bar.player.togglePlayPause()
+                }
+
+                DeckBtn {
+                    visible: !bar.miniMode
+                    iconName: "stop"
+                    enabled: bar.player.hasMedia
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Stop"
+                    onClicked: bar.player.stop()
+                }
+
+                DeckBtn {
+                    iconName: "next"
+                    enabled: bar.player.playlistModel.totalCount > 1
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Next (N)"
+                    onClicked: bar.player.next()
+                }
             }
 
-            IconBtn {
-                implicitWidth: 36
-                text: bar.player.paused || !bar.player.hasMedia ? "▶" : "⏸"
-                enabled: bar.player.hasMedia
-                ToolTip.visible: hovered
-                ToolTip.text: bar.player.paused ? "Play (Space)" : "Pause (Space)"
-                onClicked: bar.player.togglePlayPause()
-            }
+            // Playback mode deck (Loop | Shuffle)
+            RowLayout {
+                spacing: -1
 
-            IconBtn {
-                visible: !bar.miniMode
-                text: "⏹"
-                enabled: bar.player.hasMedia
-                ToolTip.visible: hovered
-                ToolTip.text: "Stop"
-                onClicked: bar.player.stop()
-            }
+                DeckBtn {
+                    iconName: "loop"
+                    iconBadge: bar.player.loopMode === 1 ? "1" : (bar.player.loopMode === 2 ? "A" : "")
+                    activeState: bar.player.loopMode !== 0
+                    ToolTip.visible: hovered
+                    ToolTip.text: bar.player.loopMode === 1 ? "Loop: Track (R)"
+                                : bar.player.loopMode === 2 ? "Loop: Playlist (R)"
+                                : "Loop: Off (R)"
+                    onClicked: bar.player.cycleLoopMode()
+                }
 
-            IconBtn {
-                text: "⏭"
-                enabled: bar.player.playlistModel.totalCount > 1
-                ToolTip.visible: hovered
-                ToolTip.text: "Next (N)"
-                onClicked: bar.player.next()
+                DeckBtn {
+                    visible: bar.player.playlistModel.totalCount > 1 && !bar.miniMode
+                    iconName: "shuffle"
+                    activeState: bar.player.shuffleEnabled
+                    ToolTip.visible: hovered
+                    ToolTip.text: bar.player.shuffleEnabled ? "Shuffle: On (S)" : "Shuffle: Off (S)"
+                    onClicked: bar.player.toggleShuffle()
+                }
             }
-
-            IconBtn {
-                implicitWidth: 36
-                text: bar.player.loopMode === 1 ? "↻1" : (bar.player.loopMode === 2 ? "↻A" : "↻")
-                activeState: bar.player.loopMode !== 0
-                ToolTip.visible: hovered
-                ToolTip.text: bar.player.loopMode === 1 ? "Loop: Track (R)"
-                            : bar.player.loopMode === 2 ? "Loop: Playlist (R)"
-                            : "Loop: Off (R)"
-                onClicked: bar.player.cycleLoopMode()
-            }
-
-            IconBtn {
-                visible: bar.player.playlistModel.totalCount > 1 && !bar.miniMode
-                implicitWidth: 34
-                text: "⇄"
-                activeState: bar.player.shuffleEnabled
-                ToolTip.visible: hovered
-                ToolTip.text: bar.player.shuffleEnabled ? "Shuffle: On (S)" : "Shuffle: Off (S)"
-                onClicked: bar.player.toggleShuffle()
-            }
-
-            Item { width: bar.miniMode ? 2 : 6 }
 
             // Volume cluster
-            IconBtn {
-                implicitWidth: 40
-                text: bar.player.muted || bar.player.volume <= 0 ? "MUTE" : "VOL"
-                activeState: bar.player.muted
-                ToolTip.visible: hovered
-                ToolTip.text: "Mute (M)"
-                onClicked: bar.player.toggleMute()
-            }
+            RowLayout {
+                spacing: 6
 
-            Slider {
-                id: volSlider
-                Layout.preferredWidth: bar.miniMode ? 58 : 82
-                implicitHeight: 20
-                focusPolicy: Qt.NoFocus
-                from: 0
-                to: 130
-                value: pressed ? value : (bar.player.muted ? 0 : bar.player.volume)
+                DeckBtn {
+                    implicitWidth: 34
+                    iconName: bar.player.muted || bar.player.volume <= 0 ? "volume-mute" : "volume"
+                    activeState: bar.player.muted
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Mute (M)"
+                    onClicked: bar.player.toggleMute()
+                }
 
-                onMoved: bar.player.setVolume(value, true)
+                Slider {
+                    id: volSlider
+                    Layout.preferredWidth: bar.miniMode ? 58 : 82
+                    implicitHeight: 20
+                    focusPolicy: Qt.NoFocus
+                    from: 0
+                    to: 130
+                    value: pressed ? value : (bar.player.muted ? 0 : bar.player.volume)
 
-                background: Rectangle {
-                    x: volSlider.leftPadding
-                    y: volSlider.topPadding + volSlider.availableHeight / 2 - height / 2
-                    width: volSlider.availableWidth
-                    height: 4
-                    radius: 2
-                    color: Qt.rgba(1, 1, 1, 0.18)
+                    onMoved: bar.player.setVolume(value, true)
 
-                    Rectangle {
-                        width: volSlider.visualPosition * parent.width
-                        height: parent.height
-                        radius: 2
-                        color: bar.player.volume > 100 ? "#F59E0B" : "#4F8CFF"
+                    background: Rectangle {
+                        x: volSlider.leftPadding
+                        y: volSlider.topPadding + volSlider.availableHeight / 2 - height / 2
+                        width: volSlider.availableWidth
+                        height: 4
+                        radius: 0
+                        color: Qt.rgba(1, 1, 1, 0.18)
+
+                        Rectangle {
+                            width: volSlider.visualPosition * parent.width
+                            height: parent.height
+                            radius: 0
+                            color: bar.player.volume > 100 ? "#F59E0B" : "#4F8CFF"
+                        }
+                    }
+
+                    handle: Rectangle {
+                        x: volSlider.leftPadding + volSlider.visualPosition * (volSlider.availableWidth - width)
+                        y: volSlider.topPadding + volSlider.availableHeight / 2 - height / 2
+                        width: 10
+                        height: 10
+                        radius: 0
+                        color: "#FFFFFF"
                     }
                 }
 
-                handle: Rectangle {
-                    x: volSlider.leftPadding + volSlider.visualPosition * (volSlider.availableWidth - width)
-                    y: volSlider.topPadding + volSlider.availableHeight / 2 - height / 2
-                    width: 10
-                    height: 10
-                    radius: 5
-                    color: "#FFFFFF"
+                Text {
+                    visible: !bar.miniMode
+                    text: Math.round(bar.player.muted ? 0 : bar.player.volume) + "%"
+                    color: "#8E98A8"
+                    font.pixelSize: 11
+                    Layout.preferredWidth: 32
                 }
-            }
-
-            Text {
-                visible: !bar.miniMode
-                text: Math.round(bar.player.muted ? 0 : bar.player.volume) + "%"
-                color: "#8E98A8"
-                font.pixelSize: 11
-                Layout.preferredWidth: 32
             }
 
             Item { Layout.fillWidth: true }
@@ -339,105 +399,107 @@ Rectangle {
                 font.family: Qt.platform.os === "osx" ? "Menlo" : (Qt.platform.os === "windows" ? "Consolas" : "Monospace")
                 elide: Text.ElideRight
                 Layout.maximumWidth: 320
-                Layout.rightMargin: 6
+                Layout.rightMargin: 4
             }
 
-            // Playback speed menu
-            IconBtn {
-                id: speedBtn
-                visible: bar.player.hasMedia && !bar.miniMode
-                implicitWidth: 46
-                text: bar.formatSpeedBadge(bar.player.speed)
-                activeState: Math.abs(bar.player.speed - 1.0) > 0.01 || speedMenu.opened
-                ToolTip.visible: hovered
-                ToolTip.text: "Playback Speed ([ / ] / Backspace)"
-                onClicked: {
-                    if (speedMenu.opened) {
-                        speedMenu.close()
-                    } else {
-                        bar.openMenuAbove(speedMenu, speedBtn)
+            // Right utility deck (Speed | CH | AUD | SUB | Open | List | Fullscreen)
+            RowLayout {
+                spacing: -1
+
+                DeckBtn {
+                    id: speedBtn
+                    visible: bar.player.hasMedia && !bar.miniMode
+                    implicitWidth: 46
+                    text: bar.formatSpeedBadge(bar.player.speed)
+                    activeState: Math.abs(bar.player.speed - 1.0) > 0.01 || speedMenu.opened
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Playback Speed ([ / ] / Backspace)"
+                    onClicked: {
+                        if (speedMenu.opened) {
+                            speedMenu.close()
+                        } else {
+                            bar.openMenuAbove(speedMenu, speedBtn)
+                        }
                     }
                 }
-            }
 
-            // Chapters menu
-            IconBtn {
-                id: chaptersBtn
-                visible: bar.player.chapters.length > 0 && !bar.miniMode
-                implicitWidth: 38
-                text: "CH"
-                activeState: chaptersMenu.opened
-                ToolTip.visible: hovered
-                ToolTip.text: "Chapters (PgUp / PgDown)"
-                onClicked: {
-                    if (chaptersMenu.opened) {
-                        chaptersMenu.close()
-                    } else {
-                        bar.openMenuAbove(chaptersMenu, chaptersBtn)
+                DeckBtn {
+                    id: chaptersBtn
+                    visible: bar.player.chapters.length > 0 && !bar.miniMode
+                    implicitWidth: 38
+                    text: "CH"
+                    activeState: chaptersMenu.opened
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Chapters (PgUp / PgDown)"
+                    onClicked: {
+                        if (chaptersMenu.opened) {
+                            chaptersMenu.close()
+                        } else {
+                            bar.openMenuAbove(chaptersMenu, chaptersBtn)
+                        }
                     }
                 }
-            }
 
-            // Audio tracks menu
-            IconBtn {
-                id: audioBtn
-                visible: bar.player.audioTrackCount > 0 && !bar.miniMode
-                implicitWidth: 40
-                text: "AUD"
-                activeState: audioMenu.opened
-                ToolTip.visible: hovered
-                ToolTip.text: "Audio Tracks (A)"
-                onClicked: {
-                    if (audioMenu.opened) {
-                        audioMenu.close()
-                    } else {
-                        bar.openMenuAbove(audioMenu, audioBtn)
+                DeckBtn {
+                    id: audioBtn
+                    visible: bar.player.audioTrackCount > 0 && !bar.miniMode
+                    implicitWidth: 42
+                    text: "AUD"
+                    activeState: audioMenu.opened
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Audio Tracks (A)"
+                    onClicked: {
+                        if (audioMenu.opened) {
+                            audioMenu.close()
+                        } else {
+                            bar.openMenuAbove(audioMenu, audioBtn)
+                        }
                     }
                 }
-            }
 
-            // Subtitles menu (always available during video so external subs can be loaded)
-            IconBtn {
-                id: subBtn
-                visible: bar.player.hasVideo
-                implicitWidth: 40
-                text: "SUB"
-                activeState: bar.player.currentSubtitleTrackId > 0 || subMenu.opened
-                ToolTip.visible: hovered
-                ToolTip.text: "Subtitles (V)"
-                onClicked: {
-                    if (subMenu.opened) {
-                        subMenu.close()
-                    } else {
-                        bar.openMenuAbove(subMenu, subBtn)
+                DeckBtn {
+                    id: subBtn
+                    visible: bar.player.hasVideo
+                    implicitWidth: 42
+                    text: "SUB"
+                    activeState: bar.player.currentSubtitleTrackId > 0 || subMenu.opened
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Subtitles (V)"
+                    onClicked: {
+                        if (subMenu.opened) {
+                            subMenu.close()
+                        } else {
+                            bar.openMenuAbove(subMenu, subBtn)
+                        }
                     }
                 }
-            }
 
-            IconBtn {
-                visible: !bar.miniMode
-                implicitWidth: 48
-                text: "Open"
-                ToolTip.visible: hovered
-                ToolTip.text: "Open Files (O) • Open Folder (Shift+O)"
-                onClicked: bar.openFilesRequested()
-            }
+                DeckBtn {
+                    visible: !bar.miniMode
+                    implicitWidth: 48
+                    text: "Open"
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Open Files (O) • Open Folder (Shift+O)"
+                    onClicked: bar.openFilesRequested()
+                }
 
-            IconBtn {
-                implicitWidth: 62
-                text: "List (" + bar.player.playlistModel.totalCount + ")"
-                activeState: bar.playlistOpen
-                ToolTip.visible: hovered
-                ToolTip.text: "Toggle Playlist (L)"
-                onClicked: bar.togglePlaylistRequested()
-            }
+                DeckBtn {
+                    implicitWidth: 64
+                    text: "List (" + bar.player.playlistModel.totalCount + ")"
+                    activeState: bar.playlistOpen
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Toggle Playlist (L)"
+                    onClicked: bar.togglePlaylistRequested()
+                }
 
-            IconBtn {
-                visible: !bar.player.isAudioOnly
-                text: bar.isFullscreen ? "⤡" : "⤢"
-                ToolTip.visible: hovered
-                ToolTip.text: "Fullscreen (F)"
-                onClicked: bar.toggleFullscreenRequested()
+                DeckBtn {
+                    visible: !bar.player.isAudioOnly
+                    implicitWidth: 34
+                    iconName: bar.isFullscreen ? "exit-fullscreen" : "fullscreen"
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Fullscreen (F)"
+                    onClicked: bar.toggleFullscreenRequested()
+                }
             }
         }
     }

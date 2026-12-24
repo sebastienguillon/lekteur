@@ -89,9 +89,9 @@ Popup {
                 focusPolicy: Qt.NoFocus
                 onClicked: dlg.close()
                 background: Rectangle {
-                    radius: 7
-                    color: parent.hovered ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
-                    border.color: Qt.rgba(1, 1, 1, 0.12)
+                    radius: 0
+                    color: parent.hovered ? "#2C3445" : "#1B202A"
+                    border.color: "#2A313E"
                     border.width: 1
                 }
                 contentItem: Text {
@@ -112,8 +112,10 @@ Popup {
                 focusPolicy: Qt.NoFocus
                 onClicked: dlg.submit(true)
                 background: Rectangle {
-                    radius: 7
-                    color: parent.hovered ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.08)
+                    radius: 0
+                    color: parent.hovered ? "#2C3445" : "#222936"
+                    border.color: "#2A313E"
+                    border.width: 1
                 }
                 contentItem: Text {
                     text: parent.text
@@ -133,7 +135,7 @@ Popup {
                 focusPolicy: Qt.NoFocus
                 onClicked: dlg.submit(false)
                 background: Rectangle {
-                    radius: 7
+                    radius: 0
                     color: !parent.enabled ? "#2B3C5E"
                          : parent.down ? "#3A74DF"
                          : parent.hovered ? "#5C96FF"

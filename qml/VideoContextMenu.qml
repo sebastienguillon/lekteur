@@ -17,106 +17,86 @@ Menu {
     signal openPreferencesRequested()
     signal openShortcutsRequested()
 
-    width: 230
-    padding: 5
+    width: 236
+    padding: 4
 
     background: Rectangle {
-        implicitWidth: 230
-        radius: 9
-        color: Qt.rgba(0.08, 0.10, 0.13, 0.96)
-        border.color: Qt.rgba(1, 1, 1, 0.14)
+        implicitWidth: 236
+        radius: 0
+        color: Qt.rgba(0.08, 0.10, 0.13, 0.97)
+        border.color: "#2C3444"
         border.width: 1
     }
 
-    delegate: MenuItem {
+    // Reusable high-contrast dark MenuItem used both as Menu.delegate (for submenu
+    // headers) and for every explicit MenuItem child (Qt Quick does not apply Menu.delegate
+    // to explicitly declared MenuItem children).
+    component DarkMenuItem: MenuItem {
         id: item
-        implicitWidth: 220
+        implicitWidth: 228
         implicitHeight: 30
         arrow: Text {
-            x: parent.width - width - 8
+            x: parent.width - width - 10
             anchors.verticalCenter: parent.verticalCenter
             visible: item.subMenu !== null
             text: "▸"
-            color: "#8E98A8"
+            color: !item.enabled ? "#5A6578" : (item.highlighted ? "#FFFFFF" : "#9AA4B4")
             font.pixelSize: 11
         }
         indicator: Text {
-            x: 8
+            x: 10
             anchors.verticalCenter: parent.verticalCenter
             visible: item.checkable
             text: item.checked ? "✓" : ""
-            color: "#6EA3FF"
+            color: !item.enabled ? "#5A6578" : (item.highlighted ? "#FFFFFF" : "#6EA3FF")
             font.pixelSize: 12
             font.weight: Font.Bold
         }
         contentItem: Text {
-            leftPadding: item.checkable ? 24 : 10
-            rightPadding: item.subMenu ? 20 : 10
+            leftPadding: item.checkable ? 28 : 12
+            rightPadding: item.subMenu ? 22 : 12
             text: item.text
-            color: !item.enabled ? "#566070" : (item.highlighted ? "#FFFFFF" : "#DCE2EC")
+            color: !item.enabled ? "#657082" : (item.highlighted ? "#FFFFFF" : "#E6EAF2")
             font.pixelSize: 12
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
         }
         background: Rectangle {
-            radius: 5
-            color: item.highlighted ? Qt.rgba(0.31, 0.55, 1.0, 0.28) : "transparent"
+            radius: 0
+            color: item.highlighted && item.enabled ? Qt.rgba(0.31, 0.55, 1.0, 0.30) : "transparent"
         }
     }
 
+    delegate: DarkMenuItem {}
+
     component DarkSubMenu: Menu {
-        padding: 5
+        width: 236
+        padding: 4
         background: Rectangle {
-            implicitWidth: 230
-            radius: 9
-            color: Qt.rgba(0.08, 0.10, 0.13, 0.96)
-            border.color: Qt.rgba(1, 1, 1, 0.14)
+            implicitWidth: 236
+            radius: 0
+            color: Qt.rgba(0.08, 0.10, 0.13, 0.97)
+            border.color: "#2C3444"
             border.width: 1
         }
-        delegate: MenuItem {
-            id: subItem
-            implicitWidth: 220
-            implicitHeight: 30
-            indicator: Text {
-                x: 8
-                anchors.verticalCenter: parent.verticalCenter
-                visible: subItem.checkable
-                text: subItem.checked ? "✓" : ""
-                color: "#6EA3FF"
-                font.pixelSize: 12
-                font.weight: Font.Bold
-            }
-            contentItem: Text {
-                leftPadding: subItem.checkable ? 24 : 10
-                rightPadding: 10
-                text: subItem.text
-                color: !subItem.enabled ? "#566070" : (subItem.highlighted ? "#FFFFFF" : "#DCE2EC")
-                font.pixelSize: 12
-                elide: Text.ElideRight
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                radius: 5
-                color: subItem.highlighted ? Qt.rgba(0.31, 0.55, 1.0, 0.28) : "transparent"
-            }
-        }
+        delegate: DarkMenuItem {}
     }
 
     component DarkSep: MenuSeparator {
         padding: 4
         contentItem: Rectangle {
             implicitHeight: 1
-            color: Qt.rgba(1, 1, 1, 0.10)
+            color: "#252C38"
         }
     }
 
-    MenuItem {
+    DarkMenuItem {
         text: ctxMenu.player.paused || !ctxMenu.player.hasMedia ? "Play" : "Pause"
         enabled: ctxMenu.player.hasMedia
         onTriggered: ctxMenu.player.togglePlayPause()
     }
 
-    MenuItem {
+    DarkMenuItem {
         text: "Stop"
         enabled: ctxMenu.player.hasMedia
         onTriggered: ctxMenu.player.stop()
@@ -124,17 +104,17 @@ Menu {
 
     DarkSep {}
 
-    MenuItem {
+    DarkMenuItem {
         text: "Open Files…"
         onTriggered: ctxMenu.openFilesRequested()
     }
 
-    MenuItem {
+    DarkMenuItem {
         text: "Open Folder…"
         onTriggered: ctxMenu.openFolderRequested()
     }
 
-    MenuItem {
+    DarkMenuItem {
         text: "Open Network URL…"
         onTriggered: ctxMenu.openUrlRequested()
     }
@@ -146,7 +126,7 @@ Menu {
         title: "Audio"
         enabled: ctxMenu.player.hasMedia
 
-        MenuItem {
+        DarkMenuItem {
             text: "Off (No Audio)"
             checkable: true
             checked: ctxMenu.player.currentAudioTrackId === 0
@@ -155,7 +135,7 @@ Menu {
 
         Instantiator {
             model: ctxMenu.player.audioTracks
-            delegate: MenuItem {
+            delegate: DarkMenuItem {
                 required property var modelData
                 text: modelData.label
                 checkable: true
@@ -167,9 +147,9 @@ Menu {
         }
 
         DarkSep {}
-        MenuItem { text: "Audio Delay +50 ms"; onTriggered: ctxMenu.player.adjustAudioDelay(0.05) }
-        MenuItem { text: "Audio Delay -50 ms"; onTriggered: ctxMenu.player.adjustAudioDelay(-0.05) }
-        MenuItem {
+        DarkMenuItem { text: "Audio Delay +50 ms"; onTriggered: ctxMenu.player.adjustAudioDelay(0.05) }
+        DarkMenuItem { text: "Audio Delay -50 ms"; onTriggered: ctxMenu.player.adjustAudioDelay(-0.05) }
+        DarkMenuItem {
             text: "Reset Audio Delay"
             enabled: Math.abs(ctxMenu.player.audioDelay) > 0.005
             onTriggered: ctxMenu.player.resetAudioDelay()
@@ -181,7 +161,7 @@ Menu {
         title: "Subtitles"
         enabled: ctxMenu.player.hasVideo
 
-        MenuItem {
+        DarkMenuItem {
             text: "Off"
             checkable: true
             checked: ctxMenu.player.currentSubtitleTrackId === 0
@@ -190,7 +170,7 @@ Menu {
 
         Instantiator {
             model: ctxMenu.player.subtitleTracks
-            delegate: MenuItem {
+            delegate: DarkMenuItem {
                 required property var modelData
                 text: modelData.label
                 checkable: true
@@ -202,19 +182,19 @@ Menu {
         }
 
         DarkSep {}
-        MenuItem { text: "Load External Subtitle…"; onTriggered: ctxMenu.loadSubtitleRequested() }
+        DarkMenuItem { text: "Load External Subtitle…"; onTriggered: ctxMenu.loadSubtitleRequested() }
         DarkSep {}
-        MenuItem { text: "Subtitle Delay +100 ms"; onTriggered: ctxMenu.player.adjustSubDelay(0.1) }
-        MenuItem { text: "Subtitle Delay -100 ms"; onTriggered: ctxMenu.player.adjustSubDelay(-0.1) }
-        MenuItem {
+        DarkMenuItem { text: "Subtitle Delay +100 ms"; onTriggered: ctxMenu.player.adjustSubDelay(0.1) }
+        DarkMenuItem { text: "Subtitle Delay -100 ms"; onTriggered: ctxMenu.player.adjustSubDelay(-0.1) }
+        DarkMenuItem {
             text: "Reset Subtitle Delay"
             enabled: Math.abs(ctxMenu.player.subDelay) > 0.005
             onTriggered: ctxMenu.player.resetSubDelay()
         }
         DarkSep {}
-        MenuItem { text: "Increase Subtitle Size"; onTriggered: ctxMenu.player.adjustSubScale(0.1) }
-        MenuItem { text: "Decrease Subtitle Size"; onTriggered: ctxMenu.player.adjustSubScale(-0.1) }
-        MenuItem {
+        DarkMenuItem { text: "Increase Subtitle Size"; onTriggered: ctxMenu.player.adjustSubScale(0.1) }
+        DarkMenuItem { text: "Decrease Subtitle Size"; onTriggered: ctxMenu.player.adjustSubScale(-0.1) }
+        DarkMenuItem {
             text: "Reset Subtitle Size"
             enabled: Math.abs(ctxMenu.player.subScale - 1.0) > 0.01
             onTriggered: ctxMenu.player.resetSubScale()
@@ -226,21 +206,21 @@ Menu {
         title: "Video"
         enabled: ctxMenu.player.hasVideo
 
-        MenuItem { text: "Aspect: Auto"; checkable: true; checked: ctxMenu.player.aspectRatio === "auto"; onTriggered: ctxMenu.player.setAspectRatio("auto") }
-        MenuItem { text: "Aspect: 16:9"; checkable: true; checked: ctxMenu.player.aspectRatio === "16:9"; onTriggered: ctxMenu.player.setAspectRatio("16:9") }
-        MenuItem { text: "Aspect: 4:3"; checkable: true; checked: ctxMenu.player.aspectRatio === "4:3"; onTriggered: ctxMenu.player.setAspectRatio("4:3") }
-        MenuItem { text: "Aspect: 2.35:1"; checkable: true; checked: ctxMenu.player.aspectRatio === "2.35:1"; onTriggered: ctxMenu.player.setAspectRatio("2.35:1") }
+        DarkMenuItem { text: "Aspect: Auto"; checkable: true; checked: ctxMenu.player.aspectRatio === "auto"; onTriggered: ctxMenu.player.setAspectRatio("auto") }
+        DarkMenuItem { text: "Aspect: 16:9"; checkable: true; checked: ctxMenu.player.aspectRatio === "16:9"; onTriggered: ctxMenu.player.setAspectRatio("16:9") }
+        DarkMenuItem { text: "Aspect: 4:3"; checkable: true; checked: ctxMenu.player.aspectRatio === "4:3"; onTriggered: ctxMenu.player.setAspectRatio("4:3") }
+        DarkMenuItem { text: "Aspect: 2.35:1"; checkable: true; checked: ctxMenu.player.aspectRatio === "2.35:1"; onTriggered: ctxMenu.player.setAspectRatio("2.35:1") }
         DarkSep {}
-        MenuItem { text: "Rotate 90° Clockwise"; onTriggered: ctxMenu.player.rotateVideo(90) }
-        MenuItem {
+        DarkMenuItem { text: "Rotate 90° Clockwise"; onTriggered: ctxMenu.player.rotateVideo(90) }
+        DarkMenuItem {
             text: "Reset Rotation"
             enabled: ctxMenu.player.videoRotate !== 0
             onTriggered: ctxMenu.player.setVideoRotate(0)
         }
         DarkSep {}
-        MenuItem { text: "Next Frame (.)"; onTriggered: ctxMenu.player.frameStep() }
-        MenuItem { text: "Previous Frame (,)"; onTriggered: ctxMenu.player.frameBackStep() }
-        MenuItem { text: "Take Screenshot (Shift+S)"; onTriggered: ctxMenu.player.takeScreenshot() }
+        DarkMenuItem { text: "Next Frame (.)"; onTriggered: ctxMenu.player.frameStep() }
+        DarkMenuItem { text: "Previous Frame (,)"; onTriggered: ctxMenu.player.frameBackStep() }
+        DarkMenuItem { text: "Take Screenshot (Shift+S)"; onTriggered: ctxMenu.player.takeScreenshot() }
     }
 
     DarkSubMenu {
@@ -250,7 +230,7 @@ Menu {
 
         Instantiator {
             model: ctxMenu.player.chapters
-            delegate: MenuItem {
+            delegate: DarkMenuItem {
                 required property var modelData
                 text: modelData.title + " (" + ctxMenu.player.formatTime(modelData.time) + ")"
                 checkable: true
@@ -264,18 +244,18 @@ Menu {
 
     DarkSep {}
 
-    MenuItem {
+    DarkMenuItem {
         text: ctxMenu.isFullscreen ? "Exit Fullscreen" : "Fullscreen"
         enabled: !ctxMenu.player.isAudioOnly
         onTriggered: ctxMenu.toggleFullscreenRequested()
     }
 
-    MenuItem {
+    DarkMenuItem {
         text: ctxMenu.playlistOpen ? "Hide Playlist" : "Show Playlist"
         onTriggered: ctxMenu.togglePlaylistRequested()
     }
 
-    MenuItem {
+    DarkMenuItem {
         text: "Media Info (I)"
         enabled: ctxMenu.player.hasMedia
         onTriggered: ctxMenu.player.showMediaInfo()
@@ -283,12 +263,12 @@ Menu {
 
     DarkSep {}
 
-    MenuItem {
+    DarkMenuItem {
         text: "Preferences…"
         onTriggered: ctxMenu.openPreferencesRequested()
     }
 
-    MenuItem {
+    DarkMenuItem {
         text: "Keyboard Shortcuts (?)"
         onTriggered: ctxMenu.openShortcutsRequested()
     }

@@ -24,6 +24,7 @@ class AppSettings : public QObject {
     Q_PROPERTY(bool playlistDetached READ playlistDetached WRITE setPlaylistDetached NOTIFY playlistDetachedChanged)
     Q_PROPERTY(bool resumeEnabled READ resumeEnabled WRITE setResumeEnabled NOTIFY resumeEnabledChanged)
     Q_PROPERTY(bool hwdecEnabled READ hwdecEnabled WRITE setHwdecEnabled NOTIFY hwdecEnabledChanged)
+    Q_PROPERTY(bool clickVideoToTogglePlay READ clickVideoToTogglePlay WRITE setClickVideoToTogglePlay NOTIFY clickVideoToTogglePlayChanged)
     Q_PROPERTY(QString preferredAudioLang READ preferredAudioLang WRITE setPreferredAudioLang NOTIFY preferredAudioLangChanged)
     Q_PROPERTY(QString preferredSubLang READ preferredSubLang WRITE setPreferredSubLang NOTIFY preferredSubLangChanged)
     Q_PROPERTY(QString screenshotDirectory READ screenshotDirectory WRITE setScreenshotDirectory NOTIFY screenshotDirectoryChanged)
@@ -64,6 +65,9 @@ public:
     bool hwdecEnabled() const { return hwdecEnabled_; }
     void setHwdecEnabled(bool enabled);
 
+    bool clickVideoToTogglePlay() const { return clickVideoToTogglePlay_; }
+    void setClickVideoToTogglePlay(bool enabled);
+
     QString preferredAudioLang() const { return preferredAudioLang_; }
     void setPreferredAudioLang(const QString &langs);
 
@@ -103,6 +107,7 @@ signals:
     void playlistDetachedChanged();
     void resumeEnabledChanged();
     void hwdecEnabledChanged();
+    void clickVideoToTogglePlayChanged();
     void preferredAudioLangChanged();
     void preferredSubLangChanged();
     void screenshotDirectoryChanged();
@@ -129,6 +134,7 @@ private:
     bool playlistDetached_ = false;
     bool resumeEnabled_ = true;
     bool hwdecEnabled_ = true;
+    bool clickVideoToTogglePlay_ = true;
     QString preferredAudioLang_;
     QString preferredSubLang_;
     QString screenshotDirectory_;

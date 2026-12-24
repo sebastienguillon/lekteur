@@ -104,6 +104,7 @@ endif()
 set(LEKTEUR_QML_FILES
     qml/Main.qml
     qml/ControlBar.qml
+    qml/PlayerIcon.qml
     qml/OsdOverlay.qml
     qml/PlaylistPanel.qml
     qml/AudioView.qml

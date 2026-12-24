@@ -83,7 +83,7 @@ public:
     bool hasMedia() const { return hasMedia_; }
     bool hasVideo() const { return hasVideo_; }
     bool hasAlbumArt() const { return hasAlbumArt_; }
-    bool isAudioOnly() const { return hasMedia_ && !hasVideo_; }
+    bool isAudioOnly() const { return hasMedia_ && !hasVideo_ && audioTrackCount_ > 0; }
     double position() const { return position_; }
     double duration() const { return duration_; }
     double volume() const { return volume_; }

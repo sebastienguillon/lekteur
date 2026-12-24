@@ -156,6 +156,7 @@ private slots:
             s.setReplayGainMode(1);
             s.setPlaylistDetached(true);
             s.setHwdecEnabled(false);
+            s.setClickVideoToTogglePlay(false);
             s.setPreferredAudioLang(QStringLiteral("eng,en"));
             s.setPreferredSubLang(QStringLiteral("fre,fr"));
             s.setScreenshotDirectory(mediaDir.path());
@@ -194,6 +195,7 @@ private slots:
             QCOMPARE(s2.replayGainMode(), 1);
             QCOMPARE(s2.playlistDetached(), true);
             QCOMPARE(s2.hwdecEnabled(), false);
+            QCOMPARE(s2.clickVideoToTogglePlay(), false);
             QCOMPARE(s2.preferredAudioLang(), QStringLiteral("eng,en"));
             QCOMPARE(s2.preferredSubLang(), QStringLiteral("fre,fr"));
             QCOMPARE(s2.screenshotDirectory(), mediaDir.path());
@@ -207,6 +209,7 @@ private slots:
             s2.clearRecentFiles();
             QCOMPARE(s2.recentFiles().size(), 0);
             s2.setHwdecEnabled(true);
+            s2.setClickVideoToTogglePlay(true);
             s2.flush();
         }
     }

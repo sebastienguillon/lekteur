@@ -48,13 +48,13 @@ Rectangle {
             ToolTip.text: "Cycle ReplayGain: Off / Track / Album (G)"
 
             background: Rectangle {
-                radius: 6
-                color: rgBtn.hovered ? Qt.rgba(1, 1, 1, 0.12)
-                     : audioView.player.replayGainMode !== 0 ? Qt.rgba(0.31, 0.55, 1.0, 0.20)
-                     : Qt.rgba(1, 1, 1, 0.05)
+                radius: 0
+                color: rgBtn.hovered ? "#2C3445"
+                     : audioView.player.replayGainMode !== 0 ? "#1E293D"
+                     : "#1B202A"
                 border.color: audioView.player.replayGainMode !== 0
-                    ? Qt.rgba(0.31, 0.55, 1.0, 0.50)
-                    : Qt.rgba(1, 1, 1, 0.09)
+                    ? "#4F8CFF"
+                    : "#2A313E"
                 border.width: 1
             }
 
@@ -81,9 +81,9 @@ Rectangle {
             ToolTip.text: audioView.miniMode ? "Restore full window (Shift+M)" : "Compact mini-player (Shift+M)"
 
             background: Rectangle {
-                radius: 6
-                color: miniBtn.hovered ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.05)
-                border.color: Qt.rgba(1, 1, 1, 0.09)
+                radius: 0
+                color: miniBtn.hovered ? "#2C3445" : "#1B202A"
+                border.color: "#2A313E"
                 border.width: 1
             }
 
