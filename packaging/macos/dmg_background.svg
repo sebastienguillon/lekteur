@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 380" width="600" height="380">
+  <defs>
+    <linearGradient id="canvas" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F6F8FC"/>
+      <stop offset="100%" stop-color="#E7ECF4"/>
+    </linearGradient>
+    <linearGradient id="arrowGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6EA3FF"/>
+      <stop offset="100%" stop-color="#3B7BF6"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="46%" r="55%">
+      <stop offset="0%" stop-color="#4F8CFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#4F8CFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Clean light-slate backdrop (legible icon labels in both Light & Dark Mode) -->
+  <rect width="600" height="380" fill="url(#canvas)"/>
+  <rect width="600" height="380" fill="url(#glow)"/>
+
+  <!-- Subtle drop-zone ring around Applications target (centered at 440, 175) -->
+  <rect x="366" y="101" width="148" height="148" rx="28"
+        fill="#FFFFFF" fill-opacity="0.52"
+        stroke="#B9C6DB" stroke-width="2" stroke-dasharray="6 6"/>
+
+  <!-- Sleek drag-to-Applications arrow centered between (160, 175) and (440, 175) -->
+  <g transform="translate(264, 151)">
+    <rect x="0" y="20" width="58" height="8" rx="4" fill="url(#arrowGrad)"/>
+    <path d="M38 6 L64 24 L38 42" fill="none" stroke="url(#arrowGrad)"
+          stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Subtle bottom instruction -->
+  <text x="300" y="334" text-anchor="middle"
+        font-family="Helvetica Neue, Arial, sans-serif"
+        font-size="13" font-weight="500" fill="#5C677B" letter-spacing="0.2">
+    Drag Lekteur into Applications to install
+  </text>
+</svg>
