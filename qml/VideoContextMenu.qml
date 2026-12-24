@@ -67,7 +67,7 @@ Menu {
         }
     }
 
-    delegate: DarkMenuItem {}
+    delegate: Component { DarkMenuItem {} }
 
     component DarkSubMenu: Menu {
         width: 236
@@ -79,7 +79,7 @@ Menu {
             border.color: "#2C3444"
             border.width: 1
         }
-        delegate: DarkMenuItem {}
+        delegate: Component { DarkMenuItem {} }
     }
 
     component DarkSep: MenuSeparator {

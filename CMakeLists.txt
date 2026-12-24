@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-set(LEKTEUR_VERSION_NUMERIC "2026.12.0")
+set(LEKTEUR_VERSION_NUMERIC "2026.12.1")
 set(LEKTEUR_VERSION_PRERELEASE "alpha") # Leave empty for stable releases (e.g. "alpha", "alpha.1", "beta.1")
 
 project(Lekteur VERSION ${LEKTEUR_VERSION_NUMERIC} LANGUAGES CXX)
