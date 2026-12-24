@@ -228,6 +228,7 @@ if(BUILD_TESTING)
     )
     target_link_libraries(test_lekteur PRIVATE
         lekteur_core
+        lekteur_coreplugin
         Qt6::Test
     )
     add_test(NAME lekteur_core_tests COMMAND test_lekteur)

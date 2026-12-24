@@ -75,7 +75,7 @@ Rectangle {
             id: labelMetrics
             visible: false
             text: btn.text
-            font.pixelSize: 11.5
+            font.pixelSize: 12
             font.weight: Font.Medium
         }
 
@@ -122,7 +122,7 @@ Rectangle {
                 anchors.fill: parent
                 text: btn.text
                 color: btn.fgColor
-                font.pixelSize: 11.5
+                font.pixelSize: 12
                 font.weight: Font.Medium
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter

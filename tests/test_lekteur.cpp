@@ -10,6 +10,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickStyle>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -45,6 +48,7 @@ private slots:
         QStandardPaths::setTestModeEnabled(true);
         QCoreApplication::setApplicationName(QStringLiteral("LekteurTest"));
         QCoreApplication::setOrganizationName(QStringLiteral("sebastienguillon-ctest"));
+        QQuickStyle::setStyle(QStringLiteral("Basic"));
         std::setlocale(LC_NUMERIC, "C");
     }
 
@@ -342,6 +346,33 @@ private slots:
         allBlocked.push_back(QRect(-1920, 0, 1920, 1080));
         QVERIFY(!WindowController::adjustFullscreenRectForDwm(center, allBlocked, out));
         QCOMPARE(out, center);
+    }
+
+    void testQmlComponentsCompileCleanly() {
+        QQmlEngine engine;
+        const QStringList components = {
+            QStringLiteral("Main"),
+            QStringLiteral("ControlBar"),
+            QStringLiteral("PlayerIcon"),
+            QStringLiteral("VideoContextMenu"),
+            QStringLiteral("PreferencesDialog"),
+            QStringLiteral("PlaylistPanel"),
+            QStringLiteral("AudioView"),
+            QStringLiteral("OpenUrlDialog"),
+            QStringLiteral("ShortcutsOverlay"),
+            QStringLiteral("TrackMenu"),
+            QStringLiteral("OsdOverlay"),
+        };
+        for (const QString &name : components) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+            QQmlComponent comp(&engine, QStringLiteral("Lekteur"), name);
+#else
+            QQmlComponent comp(&engine, QUrl(QStringLiteral("qrc:/Lekteur/%1.qml").arg(name)));
+#endif
+            QVERIFY2(
+                comp.status() == QQmlComponent::Ready,
+                qPrintable(QStringLiteral("%1 failed to compile: %2").arg(name, comp.errorString())));
+        }
     }
 };
 
